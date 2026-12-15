@@ -1,4 +1,3 @@
-// components/admin/edit.tsx
 'use client';
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
@@ -37,7 +36,7 @@ interface PartialServiceItem {
 interface CustomerAddress {
   id: string;
   label: string;
-  address?: string;   // may include combined address
+  address?: string;
   longitude: number;
   latitude: number;
   isDefault: boolean;
@@ -74,7 +73,7 @@ interface SubOrderEdit {
   variantPartialServiceId?: string | null;
   name: string;
   quantity: number;
-  finalPrice: number | null;   // null means not set yet
+  finalPrice: number | null;
   priceFromProduct?: number | null;
   isSpecial?: boolean;
 }
@@ -124,7 +123,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
   } | null>(null);
   const [deliverySetup1, setDeliverySetup1] = useState<DeliverySetup1[]>([]);
   const [deliverySetup2, setDeliverySetup2] = useState<DeliverySetup2[]>([]);
-  
+
   // ── EDIT STATE ───────────────────────────────────────────────
   const [order, setOrder] = useState<OrderEditState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -142,19 +141,53 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
 
   const groupsEndRef = useRef<HTMLDivElement>(null);
 
+  // ── HELPER: Resolve Base Product Price from clothList ────────
+  const getProductPricing = useCallback(
+    (
+      clothId?: string | null,
+      variantId?: string | null,
+      clothPSId?: string | null,
+      variantPSId?: string | null
+    ): { basePrice: number | null; isSpecial: boolean } => {
+      if (!clothId) return { basePrice: null, isSpecial: false };
+      const cloth = clothList.find(c => c.id === clothId);
+      if (!cloth) return { basePrice: null, isSpecial: false };
+
+      if (variantId) {
+        const variant = cloth.variants?.find(v => v.id === variantId);
+        if (variantPSId) {
+          const ps = variant?.variantPartialServices?.find(p => p.id === variantPSId);
+          return { basePrice: ps?.price ?? null, isSpecial: ps?.isspecial ?? false };
+        }
+        return { basePrice: variant?.price ?? null, isSpecial: variant?.isspecial ?? false };
+      }
+
+      if (clothPSId) {
+        const ps = cloth.clothPartialServices?.find(p => p.id === clothPSId);
+        return { basePrice: ps?.price ?? null, isSpecial: ps?.isspecial ?? false };
+      }
+
+      return { basePrice: cloth.price ?? null, isSpecial: cloth.isspecial ?? false };
+    },
+    [clothList]
+  );
+
   // ── FETCH INITIAL DATA ───────────────────────────────────────
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const stackRes = await fetch(`/api/stack/order-edit/${orderId}`);
+      const [stackRes, clothRes] = await Promise.all([
+        fetch(`/api/stack/order-edit/${orderId}`),
+        fetch('/api/stack/edit-cloth'),
+      ]);
+
       if (!stackRes.ok) throw new Error('Failed to load order data');
-      const stackData = await stackRes.json();
-      
-      const clothRes = await fetch('/api/stack/edit-cloth');
       if (!clothRes.ok) throw new Error('Failed to load cloths');
-      const clothData = await clothRes.json();
-      
+
+      const stackData = await stackRes.json();
+      const clothData: ClothListItem[] = await clothRes.json();
+
       setClothList(clothData);
       setProcessingRules(stackData.processingRules);
       setDiscountRules(stackData.discountRules);
@@ -163,7 +196,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
       setCompanyAddress(stackData.companyAddresses[0] || null);
       setDeliverySetup1(stackData.deliverySetup1);
       setDeliverySetup2(stackData.deliverySetup2);
-      
+
       const orderData = stackData.order;
       const groups: DeliveryGroupEdit[] = orderData.deliveryGroups.map((dg: any) => ({
         id: dg.id,
@@ -185,7 +218,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
           finalPrice: so.finalPrice,
         })),
       }));
-      
+
       setOrder({
         currencyCode: orderData.currencyCode,
         discountRuleCode: orderData.discountRuleCode || null,
@@ -198,10 +231,9 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
         totalamount: orderData.totalserviceamount + orderData.totalpickdeliveryfee + orderData.totalreturndeliveryfee,
         netamount: orderData.netamount,
       });
-      
+
       if (orderData.discountRuleCode) setDiscountMode('code');
       else setDiscountMode('amount');
-      
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -209,7 +241,9 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
     }
   }, [orderId]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   // ── RECALCULATION HELPERS ────────────────────────────────────
   const computeDeliveryFeeForGroup = useCallback(
@@ -217,9 +251,9 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
       if (!companyAddress) return { pick: 0, return: 0 };
       let pickFee = 0;
       let returnFee = 0;
-      
+
       const currMult = currencies.find(c => c.code === order?.currencyCode)?.multiplier || 1;
-      
+
       if (mode === 'both' || mode === 'pick') {
         if (pickAddrId) {
           const addr = customerAddresses.find(a => a.id === pickAddrId);
@@ -268,14 +302,15 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
         const { pick, return: ret } = computeDeliveryFeeForGroup(g.deliveryMode, g.pickAddressId, g.returnAddressId, totalQty);
         return { ...g, pickdeliveryfee: pick, returndeliveryfee: ret };
       });
-      
+
       const totalService = newGroups.reduce(
-        (sum, g) => sum + g.subOrders.reduce((s, so) => s + (so.finalPrice ?? 0), 0), 0
+        (sum, g) => sum + g.subOrders.reduce((s, so) => s + (so.finalPrice ?? 0), 0),
+        0
       );
       const totalPick = newGroups.reduce((sum, g) => sum + g.pickdeliveryfee, 0);
       const totalReturn = newGroups.reduce((sum, g) => sum + g.returndeliveryfee, 0);
       const totalAmount = totalService + totalPick + totalReturn;
-      
+
       return { newGroups, totalService, totalPick, totalReturn, totalAmount };
     },
     [computeDeliveryFeeForGroup]
@@ -285,86 +320,87 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
     (newGroups: DeliveryGroupEdit[], discountInfo?: { mode: 'code' | 'amount'; code?: string; amount?: number }) => {
       if (!order) return;
       const { newGroups: recalcGroups, totalService, totalPick, totalReturn, totalAmount } = recomputeAll(newGroups);
-      
+
       let discountAmount = order.discountAmount;
       let discountRuleId = order.discountRuleId;
       let discountRuleCode = order.discountRuleCode;
-      
+
+      const activeMode = discountInfo ? discountInfo.mode : discountMode;
+
       if (discountInfo) {
         if (discountInfo.mode === 'amount' && discountInfo.amount !== undefined) {
           discountAmount = discountInfo.amount;
           discountRuleId = null;
           discountRuleCode = null;
-        } else if (discountInfo.mode === 'code' && discountInfo.code) {
-          const rule = discountRules.find(r => r.code === discountInfo.code);
-          if (rule) {
-            const currMult = currencies.find(c => c.code === order.currencyCode)?.multiplier || 1;
-            const deduction = applyDiscountRule({
-              discountType: rule.type,
-              percentage: rule.percentage,
-              capInNgn: rule.capNaira,
-              currencyMultiplier: currMult,
-              currentServicesTotal: totalService,
-              currentPickDeliveryTotal: totalPick,
-              currentReturnDeliveryTotal: totalReturn,
-            });
-            discountAmount = deduction.servicesDiscount + deduction.pickDeliveryDiscount + deduction.returnDeliveryDiscount;
-            discountRuleId = rule.id;
-            discountRuleCode = rule.code;
+        } else if (discountInfo.mode === 'code') {
+          if (!discountInfo.code) {
+            // Cleared discount
+            discountAmount = 0;
+            discountRuleId = null;
+            discountRuleCode = null;
+          } else {
+            const rule = discountRules.find(r => r.code === discountInfo.code);
+            if (rule) {
+              const currMult = currencies.find(c => c.code === order.currencyCode)?.multiplier || 1;
+              const deduction = applyDiscountRule({
+                discountType: rule.type,
+                percentage: rule.percentage,
+                capInNgn: rule.capNaira,
+                currencyMultiplier: currMult,
+                currentServicesTotal: totalService,
+                currentPickDeliveryTotal: totalPick,
+                currentReturnDeliveryTotal: totalReturn,
+              });
+              discountAmount = deduction.servicesDiscount + deduction.pickDeliveryDiscount + deduction.returnDeliveryDiscount;
+              discountRuleId = rule.id;
+              discountRuleCode = rule.code;
+            }
           }
         }
       } else {
-        if (order.discountRuleId) {
-          const rule = discountRules.find(r => r.id === order.discountRuleId);
-          if (rule) {
-            const currMult = currencies.find(c => c.code === order.currencyCode)?.multiplier || 1;
-            const deduction = applyDiscountRule({
-              discountType: rule.type,
-              percentage: rule.percentage,
-              capInNgn: rule.capNaira,
-              currencyMultiplier: currMult,
-              currentServicesTotal: totalService,
-              currentPickDeliveryTotal: totalPick,
-              currentReturnDeliveryTotal: totalReturn,
-            });
-            discountAmount = deduction.servicesDiscount + deduction.pickDeliveryDiscount + deduction.returnDeliveryDiscount;
-            discountRuleId = rule.id;
-            discountRuleCode = rule.code;
-          }
-        } else if (discountMode === 'code' && order.discountRuleCode) {
-          const rule = discountRules.find(r => r.code === order.discountRuleCode);
-          if (rule) {
-            const currMult = currencies.find(c => c.code === order.currencyCode)?.multiplier || 1;
-            const deduction = applyDiscountRule({
-              discountType: rule.type,
-              percentage: rule.percentage,
-              capInNgn: rule.capNaira,
-              currencyMultiplier: currMult,
-              currentServicesTotal: totalService,
-              currentPickDeliveryTotal: totalPick,
-              currentReturnDeliveryTotal: totalReturn,
-            });
-            discountAmount = deduction.servicesDiscount + deduction.pickDeliveryDiscount + deduction.returnDeliveryDiscount;
-            discountRuleId = rule.id;
-            discountRuleCode = rule.code;
+        if (activeMode === 'code') {
+          const ruleCode = order.discountRuleCode;
+          if (ruleCode) {
+            const rule = discountRules.find(r => r.code === ruleCode);
+            if (rule) {
+              const currMult = currencies.find(c => c.code === order.currencyCode)?.multiplier || 1;
+              const deduction = applyDiscountRule({
+                discountType: rule.type,
+                percentage: rule.percentage,
+                capInNgn: rule.capNaira,
+                currencyMultiplier: currMult,
+                currentServicesTotal: totalService,
+                currentPickDeliveryTotal: totalPick,
+                currentReturnDeliveryTotal: totalReturn,
+              });
+              discountAmount = deduction.servicesDiscount + deduction.pickDeliveryDiscount + deduction.returnDeliveryDiscount;
+              discountRuleId = rule.id;
+              discountRuleCode = rule.code;
+            }
+          } else {
+            discountAmount = 0;
           }
         }
       }
-      
-      const netAmount = totalAmount - discountAmount;
-      
-      setOrder(prev => prev ? {
-        ...prev,
-        deliveryGroups: recalcGroups,
-        totalserviceamount: totalService,
-        totalpickdeliveryfee: totalPick,
-        totalreturndeliveryfee: totalReturn,
-        totalamount: totalAmount,
-        discountAmount,
-        discountRuleId,
-        discountRuleCode,
-        netamount: netAmount,
-      } : null);
+
+      const netAmount = Math.max(0, totalAmount - discountAmount);
+
+      setOrder(prev =>
+        prev
+          ? {
+              ...prev,
+              deliveryGroups: recalcGroups,
+              totalserviceamount: totalService,
+              totalpickdeliveryfee: totalPick,
+              totalreturndeliveryfee: totalReturn,
+              totalamount: totalAmount,
+              discountAmount,
+              discountRuleId,
+              discountRuleCode,
+              netamount: netAmount,
+            }
+          : null
+      );
     },
     [order, recomputeAll, discountRules, currencies, discountMode]
   );
@@ -372,20 +408,98 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
   // ── GROUP / SUBORDER HANDLERS ────────────────────────────────
   const handleGroupChange = (groupIdx: number, field: keyof DeliveryGroupEdit, value: any) => {
     if (!order) return;
-    const newGroups = [...order.deliveryGroups];
-    (newGroups[groupIdx] as any)[field] = value;
-    if (field === 'processingRuleId') {
-      const rule = processingRules.find(r => r.id === value);
-      newGroups[groupIdx].processingRuleName = rule?.name || '';
-    }
+
+    const newGroups = order.deliveryGroups.map((group, idx) => {
+      if (idx !== groupIdx) return group;
+
+      const updatedGroup = { ...group, [field]: value };
+
+      if (field === 'processingRuleId') {
+        const rule = processingRules.find(r => r.id === value);
+        updatedGroup.processingRuleName = rule?.name || '';
+
+        // Recalculate all suborders in this group when Processing Rule changes!
+        if (rule) {
+          const currMult = currencies.find(c => c.code === order.currencyCode)?.multiplier || 1;
+          updatedGroup.subOrders = updatedGroup.subOrders.map(so => {
+            const { basePrice, isSpecial } = getProductPricing(
+              so.clothId,
+              so.variantId,
+              so.clothPartialServiceId,
+              so.variantPartialServiceId
+            );
+
+            if (basePrice !== null && !isSpecial) {
+              const res = determineSubOrderPrice({
+                basePriceNgn: basePrice,
+                processingMultiplier: rule.multiplier,
+                quantity: so.quantity,
+                currencyMultiplier: currMult,
+              });
+              if (!res.isSpecial) {
+                return { ...so, finalPrice: res.finalPrice };
+              }
+            }
+            return so;
+          });
+        }
+      }
+
+      return updatedGroup;
+    });
+
     updateOrderState(newGroups);
   };
 
   const handleSubOrderChange = (groupIdx: number, subIdx: number, field: keyof SubOrderEdit, value: any) => {
     if (!order) return;
-    const newGroups = [...order.deliveryGroups];
-    const sub = newGroups[groupIdx].subOrders[subIdx];
-    (sub as any)[field] = value;
+
+    const newGroups = order.deliveryGroups.map((group, gIdx) => {
+      if (gIdx !== groupIdx) return group;
+
+      const newSubOrders = group.subOrders.map((sub, sIdx) => {
+        if (sIdx !== subIdx) return sub;
+
+        const updatedSub: SubOrderEdit = { ...sub, [field]: value };
+
+        // When quantity changes, recalculate the price!
+        if (field === 'quantity') {
+          const newQty = Math.max(1, parseInt(value) || 1);
+          updatedSub.quantity = newQty;
+
+          const { basePrice, isSpecial } = getProductPricing(
+            sub.clothId,
+            sub.variantId,
+            sub.clothPartialServiceId,
+            sub.variantPartialServiceId
+          );
+
+          const rule = processingRules.find(r => r.id === group.processingRuleId);
+          const currMult = currencies.find(c => c.code === order.currencyCode)?.multiplier || 1;
+
+          if (basePrice !== null && !isSpecial && rule) {
+            const res = determineSubOrderPrice({
+              basePriceNgn: basePrice,
+              processingMultiplier: rule.multiplier,
+              quantity: newQty,
+              currencyMultiplier: currMult,
+            });
+            if (!res.isSpecial) {
+              updatedSub.finalPrice = res.finalPrice;
+            }
+          } else if (sub.finalPrice !== null && sub.quantity > 0) {
+            // Proportional scaling for custom or special prices
+            const unitPrice = sub.finalPrice / sub.quantity;
+            updatedSub.finalPrice = Number((unitPrice * newQty).toFixed(2));
+          }
+        }
+
+        return updatedSub;
+      });
+
+      return { ...group, subOrders: newSubOrders };
+    });
+
     updateOrderState(newGroups);
   };
 
@@ -401,19 +515,25 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
 
   const handleDeleteSubOrder = (groupIdx: number, subIdx: number) => {
     if (!order) return;
-    const newGroups = [...order.deliveryGroups];
-    const group = newGroups[groupIdx];
+    const group = order.deliveryGroups[groupIdx];
     if (group.subOrders.length <= 1) {
       setError('Each delivery group must have at least one suborder.');
       return;
     }
-    group.subOrders = group.subOrders.filter((_, idx) => idx !== subIdx);
+
+    const newGroups = order.deliveryGroups.map((g, idx) => {
+      if (idx !== groupIdx) return g;
+      return {
+        ...g,
+        subOrders: g.subOrders.filter((_, sIdx) => sIdx !== subIdx),
+      };
+    });
+
     updateOrderState(newGroups);
   };
 
   const handleAddGroup = () => {
-    if (!order) return;
-    if (processingRules.length === 0) return;
+    if (!order || processingRules.length === 0) return;
     const newGroup: DeliveryGroupEdit = {
       processingRuleId: processingRules[0].id,
       processingRuleName: processingRules[0].name,
@@ -422,14 +542,15 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
       returnAddressId: null,
       pickdeliveryfee: 0,
       returndeliveryfee: 0,
-      subOrders: [{
-        name: '',
-        quantity: 1,
-        finalPrice: null,
-      }],
+      subOrders: [
+        {
+          name: '',
+          quantity: 1,
+          finalPrice: null,
+        },
+      ],
     };
     updateOrderState([...order.deliveryGroups, newGroup]);
-    // scroll to the newly added group
     setTimeout(() => {
       groupsEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 50);
@@ -450,11 +571,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
 
   const handleClothSelect = (cloth: ClothListItem) => {
     setSelectedCloth(cloth);
-    if (cloth.variants?.length) {
-      setMenuStage(2);
-      setSelectedVariant(null);
-      setSelectedPartialService(null);
-    } else if (cloth.clothPartialServices?.length) {
+    if (cloth.variants?.length || cloth.clothPartialServices?.length) {
       setMenuStage(2);
       setSelectedVariant(null);
       setSelectedPartialService(null);
@@ -492,9 +609,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
     variantPS: PartialServiceItem | null
   ) => {
     if (!order || addMenuGroupIdx === null) return;
-    const groups = [...order.deliveryGroups];
-    const group = groups[addMenuGroupIdx];
-    
+
     let name = cloth.name;
     let clothId: string | null = cloth.id;
     let variantId: string | null = null;
@@ -536,6 +651,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
       isSpecial,
     };
 
+    const group = order.deliveryGroups[addMenuGroupIdx];
     const rule = processingRules.find(r => r.id === group.processingRuleId);
     if (rule && basePriceNgn !== null && !isSpecial) {
       const currMult = currencies.find(c => c.code === order.currencyCode)?.multiplier || 1;
@@ -550,8 +666,15 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
       }
     }
 
-    group.subOrders.push(newSub);
-    updateOrderState(groups);
+    const newGroups = order.deliveryGroups.map((g, idx) => {
+      if (idx !== addMenuGroupIdx) return g;
+      return {
+        ...g,
+        subOrders: [...g.subOrders, newSub],
+      };
+    });
+
+    updateOrderState(newGroups);
     closeAddSubMenu();
   };
 
@@ -560,8 +683,8 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
     setDiscountMode(mode);
     if (!order) return;
     if (mode === 'code') {
-      const currentCode = order.discountRuleCode || (discountRules[0]?.code ?? null);
-      updateOrderState(order.deliveryGroups, { mode: 'code', code: currentCode || undefined });
+      const currentCode = order.discountRuleCode || '';
+      updateOrderState(order.deliveryGroups, { mode: 'code', code: currentCode });
     } else {
       updateOrderState(order.deliveryGroups, { mode: 'amount', amount: order.discountAmount });
     }
@@ -600,7 +723,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
     try {
       const payload = {
         currencyCode: order.currencyCode,
-        discountRuleCode: order.discountRuleCode,
+        discountRuleCode: discountMode === 'code' ? order.discountRuleCode : null,
         discountAmount: order.discountAmount,
         deliveryGroups: order.deliveryGroups.map(dg => ({
           id: dg.id,
@@ -619,18 +742,18 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
           })),
         })),
       };
-      
+
       const res = await fetch(`/api/orders/${orderId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      
+
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.message || 'Failed to save order');
       }
-      
+
       onUpdate();
     } catch (err: any) {
       setError(err.message);
@@ -639,7 +762,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
     }
   };
 
-  // ── FORMATING ──────────────────────────────────────────────────
+  // ── FORMATTING ───────────────────────────────────────────────
   const formatPrice = (val: number) => val.toFixed(2);
   const currencySymbol = order?.currencyCode || '';
 
@@ -647,7 +770,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
   if (loading) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
-        <div className="text-white text-lg">Loading editor...</div>
+        <div className="text-white text-lg font-bold">Loading editor...</div>
       </div>
     );
   }
@@ -699,6 +822,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
               <h3 className="text-sm font-bold uppercase text-gray-500">Discount</h3>
               <div className="flex gap-4 items-center">
                 <button
+                  type="button"
                   onClick={() => handleDiscountModeChange('code')}
                   className={`px-4 py-1.5 rounded-full text-xs font-bold uppercase ${
                     discountMode === 'code'
@@ -709,6 +833,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                   Discount Code
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleDiscountModeChange('amount')}
                   className={`px-4 py-1.5 rounded-full text-xs font-bold uppercase ${
                     discountMode === 'amount'
@@ -726,7 +851,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                   onChange={(e) => handleDiscountCodeSelect(e.target.value)}
                   className="w-full p-2 border rounded-lg text-sm bg-white dark:bg-gray-800"
                 >
-                  <option value="">None</option>
+                  <option value="">None (No Discount)</option>
                   {discountRules.map(rule => (
                     <option key={rule.id} value={rule.code}>
                       {rule.code} ({rule.type} {rule.percentage}%{rule.capNaira ? ` cap ₦${rule.capNaira}` : ''})
@@ -751,6 +876,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold uppercase text-gray-500">Delivery Groups</h3>
                 <button
+                  type="button"
                   onClick={handleAddGroup}
                   className="flex items-center gap-1 text-xs font-bold uppercase text-gold-polished hover:text-gold-metallic"
                 >
@@ -759,7 +885,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
               </div>
 
               {order.deliveryGroups.map((group, gIdx) => (
-                <div key={gIdx} className="border rounded-xl p-4 space-y-4 bg-gray-50 dark:bg-gray-900">
+                <div key={group.id || gIdx} className="border rounded-xl p-4 space-y-4 bg-gray-50 dark:bg-gray-900">
                   <div className="flex justify-between items-start">
                     <div className="space-y-2 flex-1">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -769,10 +895,10 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                           <select
                             value={group.processingRuleId}
                             onChange={(e) => handleGroupChange(gIdx, 'processingRuleId', e.target.value)}
-                            className="w-full p-1.5 border rounded text-sm"
+                            className="w-full p-1.5 border rounded text-sm bg-white dark:bg-gray-800"
                           >
                             {processingRules.map(rule => (
-                              <option key={rule.id} value={rule.id}>{rule.name}</option>
+                              <option key={rule.id} value={rule.id}>{rule.name} ({rule.multiplier}x)</option>
                             ))}
                           </select>
                         </div>
@@ -783,7 +909,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                           <select
                             value={group.deliveryMode}
                             onChange={(e) => handleGroupChange(gIdx, 'deliveryMode', e.target.value)}
-                            className="w-full p-1.5 border rounded text-sm"
+                            className="w-full p-1.5 border rounded text-sm bg-white dark:bg-gray-800"
                           >
                             <option value="both">Pickup & Return</option>
                             <option value="pick">Pickup Only</option>
@@ -792,16 +918,16 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                           </select>
                         </div>
 
-                        {/* Pick Address (shown only if mode includes pickup) */}
-                        { (group.deliveryMode === 'both' || group.deliveryMode === 'pick') && (
+                        {/* Pick Address */}
+                        {(group.deliveryMode === 'both' || group.deliveryMode === 'pick') && (
                           <div>
                             <label className="text-xs font-semibold">Pick Address</label>
                             <select
                               value={group.pickAddressId || ''}
                               onChange={(e) => handleGroupChange(gIdx, 'pickAddressId', e.target.value || null)}
-                              className="w-full p-1.5 border rounded text-sm"
+                              className="w-full p-1.5 border rounded text-sm bg-white dark:bg-gray-800"
                             >
-                              <option value="">None</option>
+                              <option value="">None (Store Drop-off)</option>
                               {customerAddresses.map(addr => (
                                 <option key={addr.id} value={addr.id}>
                                   {addr.label} - {addr.address || ''}{addr.isDefault ? ' (Primary)' : ''}
@@ -811,16 +937,16 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                           </div>
                         )}
 
-                        {/* Return Address (shown only if mode includes return) */}
-                        { (group.deliveryMode === 'both' || group.deliveryMode === 'return') && (
+                        {/* Return Address */}
+                        {(group.deliveryMode === 'both' || group.deliveryMode === 'return') && (
                           <div>
                             <label className="text-xs font-semibold">Return Address</label>
                             <select
                               value={group.returnAddressId || ''}
                               onChange={(e) => handleGroupChange(gIdx, 'returnAddressId', e.target.value || null)}
-                              className="w-full p-1.5 border rounded text-sm"
+                              className="w-full p-1.5 border rounded text-sm bg-white dark:bg-gray-800"
                             >
-                              <option value="">None</option>
+                              <option value="">None (Store Pickup)</option>
                               {customerAddresses.map(addr => (
                                 <option key={addr.id} value={addr.id}>
                                   {addr.label} - {addr.address || ''}{addr.isDefault ? ' (Primary)' : ''}
@@ -832,6 +958,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                       </div>
                     </div>
                     <button
+                      type="button"
                       onClick={() => handleDeleteGroup(gIdx)}
                       className="text-red-500 hover:text-red-700 ml-3"
                       title="Delete group"
@@ -845,6 +972,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                     <div className="flex items-center justify-between">
                       <h4 className="text-xs font-bold uppercase text-gray-500">Suborders</h4>
                       <button
+                        type="button"
                         onClick={() => openAddSubMenu(gIdx)}
                         className="flex items-center gap-1 text-xs font-bold uppercase text-gold-polished"
                       >
@@ -853,36 +981,42 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                     </div>
 
                     {group.subOrders.map((so, sIdx) => (
-                      <div key={sIdx} className="flex items-center gap-3 bg-white dark:bg-gray-800 p-2 rounded-lg">
+                      <div key={so.id || sIdx} className="flex items-center gap-3 bg-white dark:bg-gray-800 p-2 rounded-lg">
                         <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <input
                             value={so.name}
-                            onChange={(e) => handleSubOrderChange(gIdx, sIdx, 'name', e.target.value)}
                             placeholder="Item name"
-                            className="p-1 border rounded text-sm"
+                            className="p-1 border rounded text-sm bg-gray-50 dark:bg-gray-900"
                             disabled
                           />
-                          <input
-                            type="number"
-                            min="1"
-                            value={so.quantity}
-                            onChange={(e) => handleSubOrderChange(gIdx, sIdx, 'quantity', parseInt(e.target.value) || 1)}
-                            className="p-1 border rounded text-sm"
-                          />
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={so.finalPrice ?? ''}
-                            onChange={(e) => {
-                              const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                              handleSubOrderChange(gIdx, sIdx, 'finalPrice', val);
-                            }}
-                            placeholder="Final price"
-                            className={`p-1 border rounded text-sm ${so.finalPrice === null ? 'border-red-300' : ''}`}
-                          />
+                          <div className="flex items-center gap-1">
+                            <span className="text-[10px] text-gray-400 font-bold uppercase">Qty:</span>
+                            <input
+                              type="number"
+                              min="1"
+                              value={so.quantity}
+                              onChange={(e) => handleSubOrderChange(gIdx, sIdx, 'quantity', e.target.value)}
+                              className="w-full p-1 border rounded text-sm"
+                            />
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <span className="text-[10px] text-gray-400 font-bold uppercase">Price:</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={so.finalPrice ?? ''}
+                              onChange={(e) => {
+                                const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                                handleSubOrderChange(gIdx, sIdx, 'finalPrice', val);
+                              }}
+                              placeholder="Final price"
+                              className={`w-full p-1 border rounded text-sm ${so.finalPrice === null ? 'border-red-300' : ''}`}
+                            />
+                          </div>
                         </div>
                         <button
+                          type="button"
                           onClick={() => handleDeleteSubOrder(gIdx, sIdx)}
                           className="text-red-500 hover:text-red-700"
                           title="Delete suborder"
@@ -892,12 +1026,13 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                       </div>
                     ))}
 
-                    {/* Cascading Add Menu (if open for this group) */}
+                    {/* Cascading Add Menu */}
                     {addMenuGroupIdx === gIdx && (
                       <div className="bg-gray-100 dark:bg-gray-800 p-3 rounded-lg space-y-2 text-sm">
                         <div className="flex items-center gap-2">
                           {menuStage > 1 && (
                             <button
+                              type="button"
                               onClick={() => {
                                 if (menuStage === 3) {
                                   setMenuStage(2);
@@ -907,15 +1042,17 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                                   setSelectedCloth(null);
                                 }
                               }}
-                              className="text-xs font-bold text-gray-500"
+                              className="text-xs font-bold text-gray-500 hover:text-gray-700"
                             >
                               ← Back
                             </button>
                           )}
                           <span className="font-semibold">
-                            {menuStage === 1 ? 'Select Cloth' : menuStage === 2 ? 'Select Variant/Service' : 'Select Variant Service'}
+                            {menuStage === 1 ? 'Select Cloth' : menuStage === 2 ? 'Select Variant / Service' : 'Select Variant Service'}
                           </span>
-                          <button onClick={closeAddSubMenu} className="ml-auto text-gray-500 hover:text-red-500"><X className="w-4 h-4" /></button>
+                          <button type="button" onClick={closeAddSubMenu} className="ml-auto text-gray-500 hover:text-red-500">
+                            <X className="w-4 h-4" />
+                          </button>
                         </div>
 
                         {/* Stage 1: Cloth List */}
@@ -925,6 +1062,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                               const hasChildren = !!(cloth.variants?.length || cloth.clothPartialServices?.length);
                               return (
                                 <button
+                                  type="button"
                                   key={cloth.id}
                                   onClick={() => {
                                     if (!cloth.disabled) {
@@ -956,6 +1094,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                               const hasChildren = !!variant.variantPartialServices?.length;
                               return (
                                 <button
+                                  type="button"
                                   key={variant.id}
                                   onClick={() => {
                                     if (!variant.disabled) {
@@ -978,6 +1117,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                             })}
                             {selectedCloth.clothPartialServices?.map(ps => (
                               <button
+                                type="button"
                                 key={ps.id}
                                 onClick={() => handleClothPartialServiceSelect(ps)}
                                 className="w-full flex items-center justify-between p-2 rounded hover:bg-gray-200 dark:hover:bg-gray-700"
@@ -993,6 +1133,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                           <div className="max-h-48 overflow-y-auto space-y-1">
                             {selectedVariant.variantPartialServices?.map(ps => (
                               <button
+                                type="button"
                                 key={ps.id}
                                 onClick={() => handleVariantPartialServiceSelect(ps)}
                                 className="w-full flex items-center justify-between p-2 rounded hover:bg-gray-200 dark:hover:bg-gray-700"
@@ -1018,17 +1159,36 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
 
             {/* Real-time Totals */}
             <div className="bg-gray-100 dark:bg-gray-900 p-4 rounded-xl space-y-2 text-sm">
-              <div className="flex justify-between"><span>Service Total:</span><span className="font-bold">{currencySymbol} {formatPrice(order.totalserviceamount)}</span></div>
-              <div className="flex justify-between"><span>Total Pickup Delivery Fee:</span><span className="font-bold">{currencySymbol} {formatPrice(order.totalpickdeliveryfee)}</span></div>
-              <div className="flex justify-between"><span>Total Return Delivery Fee:</span><span className="font-bold">{currencySymbol} {formatPrice(order.totalreturndeliveryfee)}</span></div>
-              <div className="flex justify-between"><span>Total Amount:</span><span className="font-bold">{currencySymbol} {formatPrice(order.totalamount)}</span></div>
-              <div className="flex justify-between text-green-600"><span>Discount Amount:</span><span className="font-bold">-{currencySymbol} {formatPrice(order.discountAmount)}</span></div>
-              <div className="flex justify-between border-t pt-2 text-base"><span>Net Amount:</span><span className="font-black">{currencySymbol} {formatPrice(order.netamount)}</span></div>
+              <div className="flex justify-between">
+                <span>Service Total:</span>
+                <span className="font-bold">{currencySymbol} {formatPrice(order.totalserviceamount)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Total Pickup Delivery Fee:</span>
+                <span className="font-bold">{currencySymbol} {formatPrice(order.totalpickdeliveryfee)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Total Return Delivery Fee:</span>
+                <span className="font-bold">{currencySymbol} {formatPrice(order.totalreturndeliveryfee)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Total Amount:</span>
+                <span className="font-bold">{currencySymbol} {formatPrice(order.totalamount)}</span>
+              </div>
+              <div className="flex justify-between text-green-600">
+                <span>Discount Amount:</span>
+                <span className="font-bold">-{currencySymbol} {formatPrice(order.discountAmount)}</span>
+              </div>
+              <div className="flex justify-between border-t pt-2 text-base">
+                <span>Net Amount:</span>
+                <span className="font-black">{currencySymbol} {formatPrice(order.netamount)}</span>
+              </div>
             </div>
 
             {/* Submit */}
             <div className="flex justify-end gap-3 pt-4 border-t">
               <button
+                type="button"
                 onClick={onClose}
                 className="px-5 py-2 rounded-lg border text-sm font-bold uppercase"
                 disabled={saving}
@@ -1036,6 +1196,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleSubmit}
                 disabled={!isValid || saving}
                 className="px-5 py-2 rounded-lg bg-gold-polished text-white text-sm font-bold uppercase disabled:opacity-50"
