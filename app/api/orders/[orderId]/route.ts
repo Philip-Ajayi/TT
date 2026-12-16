@@ -542,7 +542,7 @@ export async function PUT(
       })),
     };
 
-    if (role === 'admin' || role === 'super_admin') {
+    if (role === 'admin' || role === 'superadmin') {
       const user = await prisma.user.findUnique({ where: { id: updatedOrder.userId }, select: { name: true } });
       response.customerName = user?.name || null;
     }
