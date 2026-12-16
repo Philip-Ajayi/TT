@@ -89,6 +89,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           image: user.image,
           role: user.role,
           adminApproved: user.adminApproved,
+          scopes: user.scopes,
         };
       },
     }),
@@ -147,6 +148,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
           (user as ExtendedUser).role = updatedRole;
           (user as ExtendedUser).adminApproved = updatedApproval;
+          (user as ExtendedUser).scopes = existingUser.scopes;
 
           if (updatedRole === 'admin' && !updatedApproval) {
             throw new Error('Your account is awaiting admin approval.');
@@ -165,6 +167,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           (user as ExtendedUser).role = assignedRole;
           (user as ExtendedUser).adminApproved = assignedApproval;
           (user as ExtendedUser).emailVerified = new Date();
+          (user as ExtendedUser).scopes = [];
 
           if (assignedRole === 'admin' && !assignedApproval) {
             throw new Error('Your account is awaiting admin approval.');
