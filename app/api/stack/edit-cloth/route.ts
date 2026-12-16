@@ -5,7 +5,10 @@ import { validateRouteAuth } from '@/lib/auth-util';
 
 export async function GET(request: NextRequest) {
   // Authentication skipped as requested
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({
+    requiredScopes: ['catalog:manage', 'orders:edit'],
+    requireAll: false,
+  });
   if (authCheck.error) return authCheck.error;
 
   try {

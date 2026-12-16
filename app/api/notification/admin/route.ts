@@ -4,44 +4,24 @@ import { prisma } from '@/lib/prisma';
 import { validateRouteAuth } from '@/lib/auth-util';
 
 export async function GET(req: Request) {
-  const authCheck = await validateRouteAuth(false); // admin/superadmin only
+  const authCheck = await validateRouteAuth({
+    requiredScopes: ['notifications:read'],
+  });
   if (authCheck.error) return authCheck.error;
-  const session = authCheck.session!;
-  const user = session.user as any;
 
+  const { role, workplaceIds } = authCheck.user!;
   const { searchParams } = new URL(req.url);
   const page = parseInt(searchParams.get('page') || '1', 10);
   const limit = 20;
 
-  // 1. Build company filter based on role
   let companyFilter: any = {};
 
-  if (user.role === 'admin') {
-    // Fetch the admin's workplaces (company addresses)
-    const adminUser = await prisma.user.findUnique({
-      where: { id: user.id },
-      include: { workplaces: { select: { id: true } } },
-    });
-
-    if (!adminUser) {
-      return NextResponse.json({ message: 'User not found' }, { status: 404 });
-    }
-
-    const workplaceIds = adminUser.workplaces.map((w) => w.id);
-
-    // If admin has no workplaces, return empty result immediately
+  if (role === 'admin') {
     if (workplaceIds.length === 0) {
-      return NextResponse.json({
-        notifications: [],
-        page,
-        limit,
-        total: 0,
-      });
+      return NextResponse.json({ notifications: [], page, limit, total: 0 });
     }
-
     companyFilter = { companyAddressId: { in: workplaceIds } };
   }
-  // superadmin sees everything → companyFilter remains empty
 
   try {
     // 2. Counts for pagination calculations

@@ -7,21 +7,19 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({ superadminOnly: true });
   if (authCheck.error) return authCheck.error;
 
-  const { role } = authCheck.session.user as any;
-  if (role !== 'superadmin') {
-    return NextResponse.json(
-      { message: 'Forbidden: Superadmin privilege required' },
-      { status: 403 }
-    );
-  }
-
   try {
-    const { id } = await params;   // ← await the promise
-    const body = await req.json();
-    const { isActive } = body;
+    const { id } = await params;
+    const { isActive } = await req.json();
+
+    if (typeof isActive !== 'boolean') {
+      return NextResponse.json(
+        { message: 'isActive must be a boolean' },
+        { status: 400 }
+      );
+    }
 
     const existing = await prisma.companyAddress.findUnique({ where: { id } });
     if (!existing) {
@@ -33,7 +31,7 @@ export async function PATCH(
 
     await prisma.companyAddress.update({
       where: { id },
-      data: { isActive: Boolean(isActive) },
+      data: { isActive },
     });
 
     return NextResponse.json({ message: 'Address updated successfully' });
@@ -49,19 +47,11 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({ superadminOnly: true });
   if (authCheck.error) return authCheck.error;
 
-  const { role } = authCheck.session.user as any;
-  if (role !== 'superadmin') {
-    return NextResponse.json(
-      { message: 'Forbidden: Superadmin privilege required' },
-      { status: 403 }
-    );
-  }
-
   try {
-    const { id } = await params;   // ← await the promise
+    const { id } = await params;
 
     const existing = await prisma.companyAddress.findUnique({ where: { id } });
     if (!existing) {

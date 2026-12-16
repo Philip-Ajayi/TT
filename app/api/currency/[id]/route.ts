@@ -7,7 +7,7 @@ export async function PUT(
   req: Request,
   { params }: { params: Promise<{ id: string }> }  // ← Promise
 ) {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({ requiredScopes: ['pricing:manage'] });
   if (authCheck.error) return authCheck.error;
 
   try {
@@ -65,7 +65,7 @@ export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ id: string }> }  // ← Promise
 ) {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({ requiredScopes: ['pricing:manage'] });
   if (authCheck.error) return authCheck.error;
 
   try {

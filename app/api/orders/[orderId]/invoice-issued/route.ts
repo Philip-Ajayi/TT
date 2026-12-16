@@ -7,11 +7,13 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ orderId: string }> }
 ) {
-  const authCheck = await validateRouteAuth(true);
+  // Never allow customers here; require 'orders:invoice' scope
+  const authCheck = await validateRouteAuth({
+    requiredScopes: ['orders:invoice'],
+  });
   if (authCheck.error) return authCheck.error;
 
-  // Extract admin info the same way you do in other routes
-  const admin = authCheck.session.user as any;
+  const admin = authCheck.user!;
 
   try {
     const { orderId } = await params;
@@ -27,13 +29,22 @@ export async function POST(
 
     const order = await prisma.order.findUnique({
       where: { id: orderId },
-      select: { id: true },
+      select: { id: true, companyAddressId: true },
     });
 
     if (!order) {
+      return NextResponse.json({ message: 'Order not found' }, { status: 404 });
+    }
+
+    // Enforce workplace restriction for admins
+    if (
+      admin.role === 'admin' &&
+      (!order.companyAddressId ||
+        !admin.workplaceIds.includes(order.companyAddressId))
+    ) {
       return NextResponse.json(
-        { message: 'Order not found' },
-        { status: 404 }
+        { message: 'Forbidden: Order is outside your assigned workplace' },
+        { status: 403 }
       );
     }
 
@@ -42,7 +53,6 @@ export async function POST(
       data: { invoiceIssued },
     });
 
-    // Log the action
     await prisma.adminLog.create({
       data: {
         adminId: admin.id,

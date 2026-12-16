@@ -1,49 +1,43 @@
-//app/api/admin/route.ts 
+// app/api/admin/route.ts
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { validateRouteAuth } from '@/lib/auth-util';
 
-// GET: Retrieve all admin profiles with only id, adminApproved, and workspace info
 export async function GET() {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({ superadminOnly: true });
   if (authCheck.error) return authCheck.error;
-
-  const { role } = authCheck.session.user as any;
-  if (role !== 'superadmin') {
-    return NextResponse.json(
-      { message: 'Forbidden: Superadmin access required' },
-      { status: 403 }
-    );
-  }
 
   try {
     const admins = await prisma.user.findMany({
       where: { role: 'admin' },
       select: {
         id: true,
+        name: true,
+        email: true,
         adminApproved: true,
+        scopes: true,
         workplaces: {
           select: {
             id: true,
             address: true,
+            isActive: true,
           },
         },
       },
       orderBy: {
-        adminApproved: 'asc', // false (0) first, then true (1)
+        adminApproved: 'asc', // unapproved (false) first
       },
     });
 
-    // Map to the desired shape: workspace as a single object or null
     const formattedAdmins = admins.map((admin) => ({
       id: admin.id,
+      name: admin.name,
+      email: admin.email,
       adminApproved: admin.adminApproved,
-      workspace: admin.workplaces.length > 0
-        ? {
-            id: admin.workplaces[0].id,
-            address: admin.workplaces[0].address,
-          }
-        : null,
+      scopes: admin.scopes ?? [],
+      workspaces: admin.workplaces,
+      // Kept for backward compatibility if UI still reads `.workspace`
+      workspace: admin.workplaces.length > 0 ? admin.workplaces[0] : null,
     }));
 
     return NextResponse.json(formattedAdmins);

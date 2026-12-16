@@ -43,7 +43,7 @@ export async function GET(req: Request) {
 
 // POST: Create a new setup matrix entry
 export async function POST(req: Request) {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({ requiredScopes: ['pricing:manage'] });
   if (authCheck.error) return authCheck.error;
 
   try {

@@ -5,20 +5,43 @@ import { validateRouteAuth } from '@/lib/auth-util';
 
 export async function GET(
   req: Request,
-  { params }: { params: Promise<{ orderId: string }> }  // 👈 params is now a Promise
+  { params }: { params: Promise<{ orderId: string }> }
 ) {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({
+    requiredScopes: ['logs:read'],
+  });
   if (authCheck.error) return authCheck.error;
 
+  const { role, workplaceIds } = authCheck.user!;
+
   try {
-    const { orderId } = await params;   // 👈 unwrap the Promise
+    const { orderId } = await params;
+
+    // Verify order exists & check workplace access for admins
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      select: { id: true, companyAddressId: true },
+    });
+
+    if (!order) {
+      return NextResponse.json({ message: 'Order not found' }, { status: 404 });
+    }
+
+    if (
+      role === 'admin' &&
+      (!order.companyAddressId || !workplaceIds.includes(order.companyAddressId))
+    ) {
+      return NextResponse.json(
+        { message: 'Forbidden: Order is outside your assigned workplace' },
+        { status: 403 }
+      );
+    }
 
     const logs = await prisma.adminLog.findMany({
       where: { orderId },
       orderBy: { createdAt: 'desc' },
     });
 
-    // Collect unique adminIds to fetch related users
     const adminIds = [...new Set(logs.map((log) => log.adminId).filter(Boolean))];
 
     const admins = adminIds.length
@@ -43,6 +66,7 @@ export async function GET(
         workplace: admin?.workplaces.map((w) => w.address) ?? [],
         action: log.action,
         details: log.details,
+        createdAt: log.createdAt,
       };
     });
 

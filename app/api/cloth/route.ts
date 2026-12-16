@@ -46,7 +46,7 @@ async function deleteImageFromSupabase(imageUrl: string, bucket: string) {
 // POST /api/cloth
 // ---------------------------------------------------------------------------
 export async function POST(req: Request) {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({ requiredScopes: ['catalog:manage'] });
   if (authCheck.error) return authCheck.error;
 
   try {

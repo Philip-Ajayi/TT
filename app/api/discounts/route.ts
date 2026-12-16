@@ -5,34 +5,30 @@ import { validateRouteAuth } from '@/lib/auth-util';
 
 // GET: Fetch promotional strategy campaigns – only id, code, type, percentage, capNaira, active
 export async function GET() {
-  const authCheck = await validateRouteAuth(true);
+  const authCheck = await validateRouteAuth({ allowCustomer: true });
   if (authCheck.error) return authCheck.error;
+
+  const { role, scopes } = authCheck.user!;
+  const canViewAll =
+    role === 'superadmin' ||
+    (role === 'admin' &&
+      (scopes.includes('pricing:manage') || scopes.includes('orders:edit')));
 
   try {
     const discountRules = await prisma.discountRule.findMany({
+      where: canViewAll ? undefined : { active: true },
       orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        code: true,
-        type: true,
-        percentage: true,
-        capNaira: true,
-        active: true,
-      },
+      select: { id: true, code: true, type: true, percentage: true, capNaira: true, active: true },
     });
     return NextResponse.json(discountRules);
   } catch (error) {
-    console.error('GET discounts error:', error);
-    return NextResponse.json(
-      { message: 'Internal Server Error' },
-      { status: 500 }
-    );
+    return NextResponse.json({ message: 'Internal Server Error' }, { status: 500 });
   }
 }
 
 // POST: Instantiate marketing campaign promo parameters
 export async function POST(req: Request) {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({ requiredScopes: ['pricing:manage'] });
   if (authCheck.error) return authCheck.error;
 
   try {
