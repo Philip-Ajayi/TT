@@ -90,7 +90,7 @@ export async function PUT(
   if (authCheck.error) return authCheck.error;
 
   const { id: userId, role } = authCheck.session.user as any;
-  if (role !== 'admin' && role !== 'super_admin') {
+  if (role !== 'admin' && role !== 'superadmin') {
     return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
   }
 
