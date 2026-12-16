@@ -86,7 +86,7 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ orderId: string }> }
 ) {
-  const authCheck = await validateRouteAuth(true);
+  const authCheck = await validateRouteAuth(false);
   if (authCheck.error) return authCheck.error;
 
   const { id: userId, role } = authCheck.session.user as any;
