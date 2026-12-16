@@ -3,16 +3,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { validateRouteAuth } from '@/lib/auth-util';
 
+// app/api/notification/admin/[id]/route.ts
 export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authCheck = await validateRouteAuth(false); // admin/superadmin only
+  const authCheck = await validateRouteAuth({
+    requiredScopes: ['notifications:read'],
+  });
   if (authCheck.error) return authCheck.error;
-  const session = authCheck.session!;
-  const user = session.user as any;
 
-  const { id: notificationId } = await params;   // ← Await the promise
+  const { role, workplaceIds } = authCheck.user!;
+  const { id: notificationId } = await params;
 
   try {
     const notification = await prisma.companyNotification.findUnique({
@@ -23,32 +25,14 @@ export async function PUT(
       return NextResponse.json({ message: 'Notification not found' }, { status: 404 });
     }
 
-    // Permission check
-    if (user.role !== 'superadmin') {
-      if (user.role === 'admin') {
-        // Admin must have the notification's company in their workplaces
-        const adminUser = await prisma.user.findUnique({
-          where: { id: user.id },
-          include: { workplaces: { select: { id: true } } },
-        });
-
-        if (!adminUser) {
-          return NextResponse.json({ message: 'User not found' }, { status: 404 });
-        }
-
-        const workplaceIds = adminUser.workplaces.map((w) => w.id);
-        if (
-          !notification.companyAddressId ||
-          !workplaceIds.includes(notification.companyAddressId)
-        ) {
-          return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
-        }
-      } else {
-        return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
-      }
+    if (
+      role === 'admin' &&
+      (!notification.companyAddressId ||
+        !workplaceIds.includes(notification.companyAddressId))
+    ) {
+      return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
     }
 
-    // Allowed – mark as read
     await prisma.companyNotification.update({
       where: { id: notificationId },
       data: { read: true },

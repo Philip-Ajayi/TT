@@ -7,71 +7,18 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ orderId: string }> }
 ) {
-  const authCheck = await validateRouteAuth(false);
+  // 1. Check login, approval, and 'orders:edit' scope
+  const authCheck = await validateRouteAuth({
+    requiredScopes: ['orders:edit'],
+  });
   if (authCheck.error) return authCheck.error;
+
+  const { role, workplaceIds } = authCheck.user!;
 
   try {
     const { orderId } = await params;
 
-    // 1–5: Static lists (companyAddresses removed – we’ll fetch the order’s one later)
-    const [
-      rawDeliverySetup1,
-      rawDeliverySetup2,
-      rawProcessingRules,
-      rawDiscountRules,
-      rawCurrencies,
-    ] = await Promise.all([
-      prisma.deliverySetup1.findMany({
-        select: { miles: true, pricePerMile: true },
-      }),
-      prisma.deliverySetup2.findMany({
-        select: { quantity: true, multiplier: true },
-      }),
-      prisma.processingRule.findMany({
-        select: { id: true, name: true, multiplier: true },
-      }),
-      prisma.discountRule.findMany({
-        where: { active: true },
-        select: {
-          id: true,
-          code: true,
-          type: true,
-          percentage: true,
-          capNaira: true,
-        },
-      }),
-      prisma.currency.findMany({
-        select: { id: true, code: true, multiplier: true },
-      }),
-    ]);
-
-    const deliverySetup1 = rawDeliverySetup1.map((d) => ({
-      miles: d.miles,
-      pricePerMile: d.pricePerMile.toNumber(),
-    }));
-    const deliverySetup2 = rawDeliverySetup2.map((d) => ({
-      quantity: d.quantity,
-      multiplier: d.multiplier.toNumber(),
-    }));
-    const processingRules = rawProcessingRules.map((r) => ({
-      id: r.id,
-      name: r.name,
-      multiplier: r.multiplier.toNumber(),
-    }));
-    const discountRules = rawDiscountRules.map((r) => ({
-      id: r.id,
-      code: r.code,
-      type: r.type,
-      percentage: r.percentage.toNumber(),
-      capNaira: r.capNaira ? r.capNaira.toNumber() : null,
-    }));
-    const currencies = rawCurrencies.map((c) => ({
-      id: c.id,
-      code: c.code,
-      multiplier: c.multiplier.toNumber(),
-    }));
-
-    // Fetch order – include the assigned company address directly
+    // 2. Fetch order first so we can verify workplace access
     const order = await prisma.order.findUnique({
       where: { id: orderId },
       select: {
@@ -122,23 +69,95 @@ export async function GET(
       return NextResponse.json({ message: 'Order not found' }, { status: 404 });
     }
 
-    // Build companyAddresses array – only the one from the order (or empty)
-    const companyAddresses = order.companyAddress ? [order.companyAddress] : [];
+    // 3. Restrict admin to their assigned workplaces (superadmin bypasses)
+    if (
+      role === 'admin' &&
+      (!order.companyAddressId || !workplaceIds.includes(order.companyAddressId))
+    ) {
+      return NextResponse.json(
+        { message: 'Forbidden: Order is outside your assigned workplace' },
+        { status: 403 }
+      );
+    }
 
-    // 7. Customer addresses for the order's user
-    const customerAddresses = await prisma.customerAddress.findMany({
-      where: { userId: order.userId },
-      select: {
-        id: true,
-        label: true,
-        address: true, 
-        longitude: true,
-        latitude: true,
-        isDefault: true,
-      },
-    });
+    // 4. Now fetch pricing/setup lists and the customer's addresses
+    const [
+      rawDeliverySetup1,
+      rawDeliverySetup2,
+      rawProcessingRules,
+      rawDiscountRules,
+      rawCurrencies,
+      customerAddresses,
+    ] = await Promise.all([
+      prisma.deliverySetup1.findMany({
+        select: { miles: true, pricePerMile: true },
+      }),
+      prisma.deliverySetup2.findMany({
+        select: { quantity: true, multiplier: true },
+      }),
+      prisma.processingRule.findMany({
+        select: { id: true, name: true, multiplier: true },
+      }),
+      prisma.discountRule.findMany({
+        where: { active: true },
+        select: {
+          id: true,
+          code: true,
+          type: true,
+          percentage: true,
+          capNaira: true,
+        },
+      }),
+      prisma.currency.findMany({
+        select: { id: true, code: true, multiplier: true },
+      }),
+      prisma.customerAddress.findMany({
+        where: { userId: order.userId },
+        select: {
+          id: true,
+          label: true,
+          address: true,
+          longitude: true,
+          latitude: true,
+          isDefault: true,
+        },
+      }),
+    ]);
 
-    // Map delivery groups with restored IDs and new fields
+    const deliverySetup1 = rawDeliverySetup1.map((d) => ({
+      miles: d.miles,
+      pricePerMile: d.pricePerMile.toNumber(),
+    }));
+    const deliverySetup2 = rawDeliverySetup2.map((d) => ({
+      quantity: d.quantity,
+      multiplier: d.multiplier.toNumber(),
+    }));
+    const processingRules = rawProcessingRules.map((r) => ({
+      id: r.id,
+      name: r.name,
+      multiplier: r.multiplier.toNumber(),
+    }));
+    const discountRules = rawDiscountRules.map((r) => ({
+      id: r.id,
+      code: r.code,
+      type: r.type,
+      percentage: r.percentage.toNumber(),
+      capNaira: r.capNaira ? r.capNaira.toNumber() : null,
+    }));
+    const currencies = rawCurrencies.map((c) => ({
+      id: c.id,
+      code: c.code,
+      multiplier: c.multiplier.toNumber(),
+    }));
+
+    // Build companyAddresses array – use the order's companyAddress, or fall back to all company addresses
+    const companyAddresses = order.companyAddress
+      ? [order.companyAddress]
+      : await prisma.companyAddress.findMany({
+          select: { address: true, longitude: true, latitude: true },
+        });
+
+    // Map delivery groups
     const deliveryGroups = order.deliveryGroups.map((dg) => ({
       id: dg.id,
       processingRuleId: dg.processingRuleId,
@@ -148,7 +167,7 @@ export async function GET(
       returnAddressId: dg.returnAddressId,
       returnLocation: dg.returnLocation || '',
       miles: dg.miles ?? 0,
-      deliveryMode: dg.deliveryMode || '',
+      deliveryMode: dg.deliveryMode || 'none',
       pickdeliveryfee: dg.pickdeliveryfee ? dg.pickdeliveryfee.toNumber() : 0,
       returndeliveryfee: dg.returndeliveryfee
         ? dg.returndeliveryfee.toNumber()
@@ -187,7 +206,7 @@ export async function GET(
     };
 
     return NextResponse.json({
-      companyAddresses, // now contains 0 or 1 item – the order’s own company address
+      companyAddresses,
       deliverySetup1,
       deliverySetup2,
       processingRules,

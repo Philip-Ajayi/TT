@@ -51,7 +51,9 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({
+    requiredScopes: ['catalog:manage'],
+  });
   if (authCheck.error) return authCheck.error;
 
   const { id } = await params;
@@ -215,7 +217,9 @@ export async function PUT(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({
+    requiredScopes: ['catalog:manage'],
+  });
   if (authCheck.error) return authCheck.error;
 
   const { id } = await params;
@@ -255,8 +259,8 @@ export async function PUT(
       const imageFile = formData.get('image') as File | null;
 
       const data: any = {};
-      if (name !== undefined) data.name = name;
-      if (description !== undefined) data.description = description;
+      if (name !== null && name.trim() !== '') data.name = name;
+      if (description !== null) data.description = description;
 
       // Handle image upload
       if (imageFile && imageFile.size > 0) {
@@ -451,7 +455,9 @@ export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({
+    requiredScopes: ['catalog:manage'],
+  });
   if (authCheck.error) return authCheck.error;
 
   const { id } = await params;

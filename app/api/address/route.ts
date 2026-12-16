@@ -1,15 +1,18 @@
-//app/api/address/route.ts
+// app/api/address/route.ts
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { validateRouteAuth } from '@/lib/auth-util';
 
-// GET: Fetch all company addresses
+// GET: Fetch company addresses (superadmin sees all; others see only active)
 export async function GET() {
-  const authCheck = await validateRouteAuth(true);
+  const authCheck = await validateRouteAuth({ allowCustomer: true });
   if (authCheck.error) return authCheck.error;
+
+  const { role } = authCheck.user!;
 
   try {
     const addresses = await prisma.companyAddress.findMany({
+      where: role === 'superadmin' ? undefined : { isActive: true },
       orderBy: { createdAt: 'desc' },
     });
     return NextResponse.json(addresses);
@@ -23,34 +26,33 @@ export async function GET() {
 
 // POST: Create a new company address (superadmin only)
 export async function POST(req: Request) {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({ superadminOnly: true });
   if (authCheck.error) return authCheck.error;
-
-  const { role } = authCheck.session.user as any;
-  if (role !== 'superadmin') {
-    return NextResponse.json(
-      { message: 'Forbidden: Superadmin privilege required' },
-      { status: 403 }
-    );
-  }
 
   try {
     const { address, latitude, longitude, isActive } = await req.json();
 
-    if (!address || latitude === undefined || longitude === undefined) {
+    if (!address?.trim() || latitude === undefined || longitude === undefined) {
       return NextResponse.json(
         { message: 'Missing required fields: address, latitude, longitude' },
         { status: 400 }
       );
     }
 
+    const lat = Number(latitude);
+    const lng = Number(longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return NextResponse.json(
+        { message: 'latitude and longitude must be valid numbers' },
+        { status: 400 }
+      );
+    }
 
-    // Create the address – we don't need to store the result
     await prisma.companyAddress.create({
       data: {
         address: address.trim(),
-        latitude,
-        longitude,
+        latitude: lat,
+        longitude: lng,
         isActive: isActive ?? true,
       },
     });

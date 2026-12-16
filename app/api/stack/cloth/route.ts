@@ -4,7 +4,10 @@ import { prisma } from '@/lib/prisma';
 import { validateRouteAuth } from '@/lib/auth-util';
 
 export async function GET() {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({
+    requiredScopes: ['catalog:manage', 'orders:edit'],
+    requireAll: false,
+  });
   if (authCheck.error) return authCheck.error;
 
   try {

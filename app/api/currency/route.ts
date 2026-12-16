@@ -20,7 +20,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({ requiredScopes: ['pricing:manage'] });
   if (authCheck.error) return authCheck.error;
 
   try {

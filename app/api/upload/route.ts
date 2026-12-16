@@ -10,7 +10,9 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // POST: Accepts a file asset buffer payload and streams directly to Supabase storage container
 export async function POST(req: Request) {
   // Pass false to require an active approved administrative user tier
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({
+    requiredScopes: ['catalog:manage'],
+  });
   if (authCheck.error) return authCheck.error;
 
   try {

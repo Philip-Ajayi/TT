@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { validateRouteAuth } from '@/lib/auth-util';
+import { hasRequiredScopes } from '@/lib/scopes';
 import { calculateMilesDistance } from '@/lib/utils/geo';
 import { determineSubOrderPrice, determineDeliveryFee, applyDiscountRule } from '@/lib/utils/order-helpers';
 import { Prisma } from '@/generated/prisma/client';
@@ -10,15 +11,32 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ orderId: string }> }
 ) {
-  const authCheck = await validateRouteAuth(true);
+  const authCheck = await validateRouteAuth({ allowCustomer: true });
   if (authCheck.error) return authCheck.error;
 
-  const { id, role } = authCheck.session.user as any;
+  const { id, role, scopes, workplaceIds } = authCheck.user!;
   const { orderId } = await params;
 
   try {
+    let whereClause: Prisma.OrderWhereInput = { id: orderId };
+
+    if (role === 'customer') {
+      whereClause = { id: orderId, userId: id };
+    } else if (role === 'admin') {
+      if (!hasRequiredScopes(role, scopes, ['orders:read'])) {
+        return NextResponse.json(
+          { message: 'Forbidden: Missing orders:read scope' },
+          { status: 403 }
+        );
+      }
+      if (workplaceIds.length === 0) {
+        return NextResponse.json({ message: 'Order not found' }, { status: 404 });
+      }
+      whereClause = { id: orderId, companyAddressId: { in: workplaceIds } };
+    }
+
     const order = await prisma.order.findFirst({
-      where: role === 'customer' ? { id: orderId, userId: id } : { id: orderId },
+      where: whereClause,
       include: {
         user: { select: { name: true } },
         deliveryGroups: {
@@ -37,7 +55,7 @@ export async function GET(
       id: order.id,
       createdAt: order.createdAt,
       status: order.status,
-      invoiceIssued: order.invoiceIssued, 
+      invoiceIssued: order.invoiceIssued,
       currency: order.currencyCode,
       phoneNumber: order.phoneNumber,
       paymentDate: order.paymentDate,
@@ -47,6 +65,7 @@ export async function GET(
       totalAmount: order.totalAmount,
       discountAmount: order.discountAmount,
       netAmount: order.netamount,
+      customerName: order.user?.name || null,
       deliveryGroups: order.deliveryGroups.map((dg) => ({
         id: dg.id,
         deliveryMode: dg.deliveryMode,
@@ -67,8 +86,6 @@ export async function GET(
         })),
       })),
     };
-      response.customerName = order.user?.name || null;
-
 
     return NextResponse.json(response);
   } catch (error) {
@@ -86,14 +103,13 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ orderId: string }> }
 ) {
-  const authCheck = await validateRouteAuth(false);
+  // Enforce admin/superadmin + 'orders:edit' scope
+  const authCheck = await validateRouteAuth({
+    requiredScopes: ['orders:edit'],
+  });
   if (authCheck.error) return authCheck.error;
 
-  const { id: userId, role } = authCheck.session.user as any;
-  if (role !== 'admin' && role !== 'superadmin') {
-    return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
-  }
-
+  const { id: adminId, name: adminName, role, workplaceIds } = authCheck.user!;
   const { orderId } = await params;
 
   try {
@@ -111,6 +127,18 @@ export async function PUT(
 
     if (!existingOrder) {
       return NextResponse.json({ message: 'Order not found' }, { status: 404 });
+    }
+
+    // Enforce workplace restriction for admins
+    if (
+      role === 'admin' &&
+      (!existingOrder.companyAddressId ||
+        !workplaceIds.includes(existingOrder.companyAddressId))
+    ) {
+      return NextResponse.json(
+        { message: 'Forbidden: Order is outside your assigned workplace' },
+        { status: 403 }
+      );
     }
 
     const body = await req.json();
@@ -160,24 +188,18 @@ export async function PUT(
 
     // ---------- 3. PROCESS DELIVERY GROUPS ----------
     if (incomingGroups !== undefined) {
-      // Collect current customer addresses
       const customerAddresses = await prisma.customerAddress.findMany({
         where: { userId: existingOrder.userId },
         select: { id: true },
       });
       const currentAddressIds = new Set(customerAddresses.map(a => a.id));
 
-      // Also allow addresses that were already used in this order (even if deleted)
       const legacyAddressIds = new Set<string>();
       for (const dg of existingOrder.deliveryGroups) {
         if (dg.pickAddressId) legacyAddressIds.add(dg.pickAddressId);
         if (dg.returnAddressId) legacyAddressIds.add(dg.returnAddressId);
       }
       const allowedAddressIds = new Set([...currentAddressIds, ...legacyAddressIds]);
-
-      const companyAddress = await prisma.companyAddress.findUnique({
-        where: { id: existingOrder.companyAddressId ?? '' },
-      });
 
       const existingGroupsMap = new Map(existingOrder.deliveryGroups.map(g => [g.id, g]));
       const updatedGroups: any[] = [];
@@ -230,7 +252,6 @@ export async function PUT(
           }
           group.subOrders = newSubOrders;
         } else {
-          // New group
           if (!ig.subOrders || ig.subOrders.length === 0) {
             return NextResponse.json(
               { message: 'New delivery group must include at least one suborder' },
@@ -369,13 +390,11 @@ export async function PUT(
 
     // ---------- 6. DISCOUNT HANDLING ----------
     if ('discountRuleCode' in body && discountRuleCode === null) {
-      // Explicitly cleared: remove discount completely
       existingOrder.discountRuleId = null;
       existingOrder.discountRuleCode = null;
       existingOrder.discountAmount = new Prisma.Decimal(0);
       existingOrder.netamount = totalAmount;
     } else if (discountRuleCode) {
-      // New or updated discount code
       const rule = await prisma.discountRule.findUnique({ where: { code: discountRuleCode, active: true } });
       if (!rule) {
         return NextResponse.json({ message: 'Invalid or inactive discount code' }, { status: 400 });
@@ -397,13 +416,11 @@ export async function PUT(
       existingOrder.discountAmount = totalDiscount;
       existingOrder.netamount = totalAmount.minus(totalDiscount);
     } else if (discountAmount !== undefined) {
-      // Direct discount amount edit – clear rule linkage
       existingOrder.discountRuleId = null;
       existingOrder.discountRuleCode = null;
       existingOrder.discountAmount = new Prisma.Decimal(discountAmount);
       existingOrder.netamount = totalAmount.minus(discountAmount);
     } else if (existingOrder.discountRuleId) {
-      // Reapply existing rule
       const rule = await prisma.discountRule.findUnique({ where: { id: existingOrder.discountRuleId } });
       if (rule) {
         const deduction = applyDiscountRule({
@@ -422,7 +439,6 @@ export async function PUT(
         existingOrder.netamount = totalAmount.minus(totalDiscount);
       }
     } else {
-      // Keep previous discount, recalc net
       existingOrder.netamount = totalAmount.minus(existingOrder.discountAmount ?? 0);
     }
 
@@ -433,24 +449,12 @@ export async function PUT(
     }
 
     const updatedOrder = await prisma.$transaction(async (tx) => {
-      if (incomingGroups !== undefined) {
-        const incomingIds = new Set(
-          incomingGroups.filter((g: any) => g.id).map((g: any) => g.id)
-        );
-        const existingIds = existingOrder.deliveryGroups.map(g => g.id);
-        for (const gId of existingIds) {
-          if (!incomingIds.has(gId)) {
-            await tx.deliveryGroup.delete({ where: { id: gId } });
-          }
-        }
-
-        await tx.order.update({
-          where: { id: existingOrder.id },
-          data: {
-            deliveryGroups: { deleteMany: {} },
-          },
-        });
-      }
+      await tx.order.update({
+        where: { id: existingOrder.id },
+        data: {
+          deliveryGroups: { deleteMany: {} },
+        },
+      });
 
       const groupsCreateData = existingOrder.deliveryGroups.map((dg) => ({
         id: dg.id,
@@ -507,16 +511,32 @@ export async function PUT(
         },
       });
 
+      await tx.adminLog.create({
+        data: {
+          adminId,
+          adminName: adminName || 'Admin',
+          orderId: existingOrder.id,
+          action: 'ORDER_EDITED',
+          details: `Updated order details/pricing (currency: ${activeCurrencyCode}, net: ${existingOrder.netamount})`,
+        },
+      });
+
       return result;
     });
 
     // ---------- 8. FORMAT RESPONSE ----------
+    const customer = await prisma.user.findUnique({
+      where: { id: updatedOrder.userId },
+      select: { name: true },
+    });
+
     const response: any = {
       id: updatedOrder.id,
       createdAt: updatedOrder.createdAt,
       status: updatedOrder.status,
       currency: updatedOrder.currencyCode,
       phoneNumber: updatedOrder.phoneNumber,
+      customerName: customer?.name || null,
       totalServiceAmount: updatedOrder.totalserviceamount,
       totalPickDeliveryFee: updatedOrder.totalpickdeliveryfee,
       totalReturnDeliveryFee: updatedOrder.totalreturndeliveryfee,
@@ -542,17 +562,14 @@ export async function PUT(
       })),
     };
 
-    if (role === 'admin' || role === 'superadmin') {
-      const user = await prisma.user.findUnique({ where: { id: updatedOrder.userId }, select: { name: true } });
-      response.customerName = user?.name || null;
-    }
-
     return NextResponse.json(response);
   } catch (error) {
     console.error('Order update error:', error);
     return NextResponse.json({ message: 'Internal Server Error' }, { status: 500 });
   }
 }
+
+// Keep your existing helper functions (`generateGroupId`, `prepareSubOrder`, `computeDeliveryFee`) below...
 
 // ----------------------------------------------------------------------
 // HELPER FUNCTIONS

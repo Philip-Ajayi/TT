@@ -29,7 +29,9 @@ export async function GET() {
 
 // POST: Add new surge or urgency multiplier metrics
 export async function POST(req: Request) {
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({
+    requiredScopes: ['pricing:manage'],
+  });
   if (authCheck.error) return authCheck.error;
 
   try {

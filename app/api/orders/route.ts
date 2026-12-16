@@ -2,20 +2,24 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { validateRouteAuth } from '@/lib/auth-util';
+import { hasRequiredScopes } from '@/lib/scopes';
 import { calculateMilesDistance } from '@/lib/utils/geo';
 import { determineSubOrderPrice, determineDeliveryFee, applyDiscountRule } from '@/lib/utils/order-helpers';
 
+
 export async function GET(req: Request) {
-  const authCheck = await validateRouteAuth(true);
+  // Allow customers and approved admins/superadmins;
+  // we enforce 'orders:read' specifically if entering the admin view.
+  const authCheck = await validateRouteAuth({ allowCustomer: true });
   if (authCheck.error) return authCheck.error;
 
-  const { id, role } = authCheck.session.user as any;
+  const { id, role, scopes, workplaceIds } = authCheck.user!;
 
   const url = new URL(req.url);
   const type = url.searchParams.get('type');
   const startDate = url.searchParams.get('startDate');
   const endDate = url.searchParams.get('endDate');
-  const search = url.searchParams.get('search'); // new
+  const search = url.searchParams.get('search');
   const page = parseInt(url.searchParams.get('page') || '1', 10) || 1;
   const pageSize = 20;
   const skip = (page - 1) * pageSize;
@@ -45,21 +49,21 @@ export async function GET(req: Request) {
     };
   }
 
-  // Role‑based visibility
-  if (type === 'customer') {
+  // Role, Scope & Workplace visibility
+  if (role === 'customer' || type === 'customer') {
+    // Customers can ONLY ever see their own orders (even if ?type=customer is omitted)
     whereClause.userId = id;
   } else {
-    if (role === 'superadmin') {
-      // show all orders
-    } else {
-      // admin – restrict to their workplaces
-      const userWithWorkplaces = await prisma.user.findUnique({
-        where: { id },
-        select: { workplaces: { select: { id: true } } },
-      });
+    // Admin dashboard view -> must have 'orders:read' scope (superadmin bypasses)
+    if (!hasRequiredScopes(role, scopes, ['orders:read'])) {
+      return NextResponse.json(
+        { message: 'Forbidden: Missing orders:read scope' },
+        { status: 403 }
+      );
+    }
 
-      const workplaceIds = userWithWorkplaces?.workplaces.map(w => w.id) || [];
-
+    if (role !== 'superadmin') {
+      // Admin -> also restrict to their assigned workplaces
       if (workplaceIds.length === 0) {
         return NextResponse.json({
           orders: [],
@@ -83,7 +87,7 @@ export async function GET(req: Request) {
           status: true,
           currencyCode: true,
           netamount: true,
-          user: {          // include customer details
+          user: {
             select: {
               name: true,
               email: true,

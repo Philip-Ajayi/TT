@@ -7,23 +7,39 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ userId: string }> }
 ) {
-  // Admin only
-  const authCheck = await validateRouteAuth(false);
+  const authCheck = await validateRouteAuth({
+    requiredScopes: ['analytics:read'],
+  });
   if (authCheck.error) return authCheck.error;
 
-  const { userId } = await params;  // ← Await the promise
+  const { role, workplaceIds } = authCheck.user!;
+  const { userId } = await params;
+
+  if (role === 'admin' && workplaceIds.length === 0) {
+    return NextResponse.json({
+      userId,
+      totalOrders: 0,
+      revenueByCurrency: {},
+      notReceivedOrders: 0,
+      readyOrders: 0,
+      notReceivedOrConfirmedOrders: 0,
+    });
+  }
+
   const { searchParams } = new URL(req.url);
   const startDate = searchParams.get('startDate');
   const endDate = searchParams.get('endDate');
 
-  // Build optional date filters
-  const orderCreatedFilter: any = {};
-  if (startDate) orderCreatedFilter.gte = new Date(startDate);
-  if (endDate) orderCreatedFilter.lte = new Date(endDate);
+  const dateFilter: any = {};
+  if (startDate) dateFilter.gte = new Date(startDate);
+  if (endDate) {
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+    dateFilter.lte = end;
+  }
 
-  const paymentDateFilter: any = {};
-  if (startDate) paymentDateFilter.gte = new Date(startDate);
-  if (endDate) paymentDateFilter.lte = new Date(endDate);
+  const workplaceFilter =
+    role === 'admin' ? { companyAddressId: { in: workplaceIds } } : {};
 
   try {
     const [
@@ -33,56 +49,58 @@ export async function GET(
       readyOrders,
       notReceivedOrConfirmedOrders,
     ] = await Promise.all([
-      // 1. Total orders for this user
       prisma.order.count({
         where: {
           userId,
-          createdAt: orderCreatedFilter,
+          ...workplaceFilter,
+          createdAt: dateFilter,
         },
       }),
 
-      // 2. Sum of netamount per currency for paid orders
-      prisma.order.groupBy({
-        by: ['currencyCode'],
-        where: {
-          userId,
-          paymentDate: {
-            not: null,
-            ...(Object.keys(paymentDateFilter).length ? paymentDateFilter : {}),
+      prisma.order
+        .groupBy({
+          by: ['currencyCode'],
+          where: {
+            userId,
+            ...workplaceFilter,
+            paymentDate: {
+              not: null,
+              ...(Object.keys(dateFilter).length ? dateFilter : {}),
+            },
           },
-        },
-        _sum: { netamount: true },
-      }).then(groups =>
-        groups.reduce((acc, curr) => {
-          acc[curr.currencyCode] = curr._sum.netamount?.toNumber() ?? 0;
-          return acc;
-        }, {} as Record<string, number>)
-      ),
+          _sum: { netamount: true },
+        })
+        .then((groups) =>
+          groups.reduce((acc, curr) => {
+            acc[curr.currencyCode] = curr._sum.netamount?.toNumber() ?? 0;
+            return acc;
+          }, {} as Record<string, number>)
+        ),
 
-      // 3. Orders where status != 'Order received'
       prisma.order.count({
         where: {
           userId,
-          status: { not: 'Order received' },
-          createdAt: orderCreatedFilter,
-        },
-      }),
-
-      // 4. Orders where status = 'Ready'
-      prisma.order.count({
-        where: {
-          userId,
-          status: 'Ready',
-          createdAt: orderCreatedFilter,
+          ...workplaceFilter,
+          status: { not: 'Received' },
+          createdAt: dateFilter,
         },
       }),
 
-      // 5. Orders not in ['Order received', 'Confirmed']
       prisma.order.count({
         where: {
           userId,
-          status: { notIn: ['Order received', 'Confirmed'] },
-          createdAt: orderCreatedFilter,
+          ...workplaceFilter,
+          status: { in: ['Processed', 'Delivered'] },
+          createdAt: dateFilter,
+        },
+      }),
+
+      prisma.order.count({
+        where: {
+          userId,
+          ...workplaceFilter,
+          status: { notIn: ['Received', 'Confirmed'] },
+          createdAt: dateFilter,
         },
       }),
     ]);
