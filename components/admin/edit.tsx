@@ -1,3 +1,5 @@
+//components/admin/edit.tsx
+
 'use client';
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
@@ -192,8 +194,30 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
       setProcessingRules(stackData.processingRules);
       setDiscountRules(stackData.discountRules);
       setCurrencies(stackData.currencies);
-      setCustomerAddresses(stackData.customerAddresses);
-      setCompanyAddress(stackData.companyAddresses[0] || null);
+      const companyAddrs: { address: string; longitude: number; latitude: number }[] =
+        stackData.companyAddresses || [];
+      const custAddrs: CustomerAddress[] = stackData.customerAddresses || [];
+      const defaultCust = custAddrs.find((a) => a.isDefault);
+
+      let resolvedCompanyAddr = companyAddrs[0] || null;
+      if (companyAddrs.length > 1 && defaultCust) {
+        let minDist = Infinity;
+        for (const comp of companyAddrs) {
+          const dist = calculateMilesDistance(
+            defaultCust.latitude,
+            defaultCust.longitude,
+            comp.latitude,
+            comp.longitude
+          );
+          if (dist >= 0 && dist < minDist) {
+            minDist = dist;
+            resolvedCompanyAddr = comp;
+          }
+        }
+      }
+
+      setCustomerAddresses(custAddrs);
+      setCompanyAddress(resolvedCompanyAddr);
       setDeliverySetup1(stackData.deliverySetup1);
       setDeliverySetup2(stackData.deliverySetup2);
 
@@ -202,7 +226,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
         id: dg.id,
         processingRuleId: dg.processingRuleId,
         processingRuleName: dg.processingRuleName,
-        deliveryMode: dg.deliveryMode,
+        deliveryMode: dg.deliveryMode || 'none',
         pickAddressId: dg.pickAddressId || null,
         returnAddressId: dg.returnAddressId || null,
         pickdeliveryfee: dg.pickdeliveryfee,
@@ -729,8 +753,10 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
           id: dg.id,
           deliveryMode: dg.deliveryMode,
           processingRuleId: dg.processingRuleId,
-          pickAddressId: dg.pickAddressId,
-          returnAddressId: dg.returnAddressId,
+          pickAddressId:
+            dg.deliveryMode === 'both' || dg.deliveryMode === 'pick' ? dg.pickAddressId : null,
+          returnAddressId:
+            dg.deliveryMode === 'both' || dg.deliveryMode === 'return' ? dg.returnAddressId : null,
           subOrders: dg.subOrders.map(so => ({
             id: so.id,
             clothId: so.clothId,
