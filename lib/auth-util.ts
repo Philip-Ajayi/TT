@@ -1,26 +1,117 @@
 // lib/auth-util.ts
+// lib/auth-util.ts
 import { auth } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
 import { NextResponse } from 'next/server';
+import { AdminScope, hasRequiredScopes } from '@/lib/scopes';
 
-export async function validateRouteAuth(allowCustomer = false) {
+export interface ValidateAuthOptions {
+  allowCustomer?: boolean;
+  requiredScopes?: AdminScope[];
+  requireAll?: boolean;
+  superadminOnly?: boolean;
+}
+
+export async function validateRouteAuth(
+  optionsOrAllowCustomer: boolean | ValidateAuthOptions = false
+) {
+  const options: ValidateAuthOptions =
+    typeof optionsOrAllowCustomer === 'boolean'
+      ? { allowCustomer: optionsOrAllowCustomer }
+      : optionsOrAllowCustomer;
+
+  const {
+    allowCustomer = false,
+    requiredScopes = [],
+    requireAll = true,
+    superadminOnly = false,
+  } = options;
+
   const session = await auth();
-  
-  if (!session || !session.user) {
-    return { error: NextResponse.json({ message: 'Unauthorized' }, { status: 401 }), session: null };
+  const userId = (session?.user as any)?.id;
+
+  if (!session || !userId) {
+    return {
+      error: NextResponse.json({ message: 'Unauthorized' }, { status: 401 }),
+      session: null,
+      user: null,
+    };
   }
 
-  const { role, adminApproved } = session.user as any;
+  // Always read fresh role, approval, scopes, and workplaces from DB
+  const dbUser = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      adminApproved: true,
+      scopes: true,
+      workplaces: { select: { id: true } },
+    },
+  });
 
-  if (['superadmin', 'admin'].includes(role)) {
-    if (role === 'admin' && !adminApproved) {
-      return { error: NextResponse.json({ message: 'Awaiting admin approval' }, { status: 403 }), session: null };
+  if (!dbUser) {
+    return {
+      error: NextResponse.json({ message: 'Unauthorized' }, { status: 401 }),
+      session: null,
+      user: null,
+    };
+  }
+
+  const user = {
+    id: dbUser.id,
+    name: dbUser.name,
+    email: dbUser.email,
+    role: dbUser.role,
+    adminApproved: dbUser.adminApproved,
+    scopes: dbUser.scopes,
+    workplaceIds: dbUser.workplaces.map((w) => w.id),
+  };
+
+  if (user.role === 'superadmin') {
+    return { error: null, session, user };
+  }
+
+  if (superadminOnly) {
+    return {
+      error: NextResponse.json({ message: 'Forbidden' }, { status: 403 }),
+      session: null,
+      user: null,
+    };
+  }
+
+  if (user.role === 'admin') {
+    if (!user.adminApproved) {
+      return {
+        error: NextResponse.json({ message: 'Awaiting admin approval' }, { status: 403 }),
+        session: null,
+        user: null,
+      };
     }
-    return { error: null, session };
+
+    if (!hasRequiredScopes(user.role, user.scopes, requiredScopes, requireAll)) {
+      return {
+        error: NextResponse.json(
+          { message: 'Forbidden: Insufficient scope permissions' },
+          { status: 403 }
+        ),
+        session: null,
+        user: null,
+      };
+    }
+
+    return { error: null, session, user };
   }
 
-  if (allowCustomer && role === 'customer') {
-    return { error: null, session };
+  if (allowCustomer && user.role === 'customer') {
+    return { error: null, session, user };
   }
 
-  return { error: NextResponse.json({ message: 'Forbidden' }, { status: 403 }), session: null };
+  return {
+    error: NextResponse.json({ message: 'Forbidden' }, { status: 403 }),
+    session: null,
+    user: null,
+  };
 }

@@ -16,6 +16,7 @@ model User {
   image         String?
   role          String            @default("customer")
   adminApproved Boolean           @default(false)
+  scopes        String[]          @default([])
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
   accounts      Account[]
