@@ -4,12 +4,13 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { motion, useMotionValue, useSpring } from "framer-motion";
-import { ArrowRight, Home, UserX } from "lucide-react";
-
+import { ArrowRight, Home, UserX, LogIn, LogOut } from "lucide-react";
+import { signOut, useSession } from "next-auth/react";
 import gsap from "gsap";
 
 export default function Unauthorized() {
   const pageRef = useRef<HTMLDivElement>(null);
+  const { data: session } = useSession();
   const mouseX = useMotionValue(0);
   const mouseY = useMotionValue(0);
   const springX = useSpring(mouseX, { stiffness: 100, damping: 20 });
@@ -59,6 +60,11 @@ export default function Unauthorized() {
     mouseY.set((e.clientY - rect.top - rect.height / 2) / 30);
   };
 
+  const handleSwitchAccount = async (targetLoginUrl = "/login") => {
+    // Signs out and redirects directly to target login
+    await signOut({ callbackUrl: targetLoginUrl });
+  };
+
   return (
     <div
       ref={pageRef}
@@ -84,26 +90,48 @@ export default function Unauthorized() {
             Access Denied
           </span>
 
-          <h1 className="mb-4 text-3xl font-extrabold tracking-tight sm:text-4xl lg:text-5xl">
+          <h1 className="mb-3 text-3xl font-extrabold tracking-tight sm:text-4xl lg:text-5xl">
             You don’t have permission to view this page.
           </h1>
 
+          {session?.user?.email && (
+            <p className="mb-4 text-xs font-semibold text-slate-400">
+              Currently signed in as: <span className="text-gold-polished dark:text-gold-pastel">{session.user.email}</span>
+            </p>
+          )}
+
           <p className="mx-auto max-w-lg text-base leading-relaxed text-slate-blue dark:text-platinum">
-            This area is restricted. Please verify your credentials or contact
-            support if you believe this is a mistake.
+            This area requires special permissions or scopes. If you have another administrative or authorized email, you can switch accounts below.
           </p>
 
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
+          {/* Action buttons */}
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 rounded-xl bg-gold-polished dark:bg-gold-metallic px-7 py-3.5 text-sm font-bold uppercase tracking-wider text-white dark:text-canvas-dark shadow-lg transition-transform hover:scale-105"
+              className="inline-flex items-center gap-2 rounded-xl bg-gold-polished dark:bg-gold-metallic px-6 py-3.5 text-sm font-bold uppercase tracking-wider text-white dark:text-canvas-dark shadow-lg transition-transform hover:scale-105"
             >
               <Home className="h-4 w-4" />
               Go Home
             </Link>
+
+            <button
+              onClick={() => handleSwitchAccount("/login")}
+              className="inline-flex items-center gap-2 rounded-xl border border-navy-deep/20 dark:border-white/20 bg-white/40 dark:bg-white/5 px-6 py-3.5 text-sm font-bold uppercase tracking-wider text-navy-deep dark:text-alabaster shadow-sm hover:bg-gold-polished/10 transition-transform hover:scale-105"
+            >
+              <LogOut className="h-4 w-4" />
+              Switch Account
+            </button>
           </div>
 
           <div className="mt-12 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-xs text-slate-blue/70 dark:text-platinum/70">
+            <button
+              onClick={() => handleSwitchAccount("/admin/login")}
+              className="flex items-center gap-1.5 transition-colors hover:text-gold-polished dark:hover:text-gold-metallic underline"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              Log in with an Admin account
+            </button>
+            <span className="text-slate-300 dark:text-white/20">•</span>
             <Link
               href="/contact"
               className="flex items-center gap-1.5 transition-colors hover:text-gold-polished dark:hover:text-gold-metallic"

@@ -1,9 +1,9 @@
-//app/(auth)/admin/login/page.tsx
+// app/(auth)/admin/login/page.tsx
 'use client';
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
@@ -19,6 +19,8 @@ import {
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const callbackUrl = searchParams.get('callbackUrl') || '/admin';
   
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -47,11 +49,11 @@ export default function AdminLoginPage() {
       if (res?.error) {
         setError(res.error);
       } else if (res?.ok) {
-        router.push("/admin");
+        router.push(callbackUrl);
         router.refresh();
       }
     } catch (err: any) {
-      setError("An unexpected admin auth error occurred.");
+      setError("An unexpected admin authentication error occurred.");
     } finally {
       setLoading(false);
     }
@@ -61,7 +63,8 @@ export default function AdminLoginPage() {
     try {
       setGoogleLoading(true);
       setError(null);
-      await signIn("google", { callbackUrl: "/admin?role=admin" });
+      // Passes role=admin to trigger the targetRole logic in lib/auth.ts
+      await signIn("google", { callbackUrl: `${callbackUrl}${callbackUrl.includes('?') ? '&' : '?'}role=admin` });
     } catch (err) {
       setError("Failed to initiate Google OAuth.");
       setGoogleLoading(false);

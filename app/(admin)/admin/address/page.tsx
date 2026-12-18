@@ -1,4 +1,4 @@
-//app/(admin)/admin/address/page.tsx
+// app/(admin)/admin/address/page.tsx
 'use client';
 
 import React, { useEffect, useState } from "react";
@@ -151,23 +151,16 @@ export default function CompanyAddressesPage() {
     }
   };
 
-  // Toggle Active/Inactive Status
+  // ✅ FIXED: Toggle status independently without deactivating other addresses
   const handleToggleActive = async (targetAddress: CompanyAddress) => {
     const newActiveState = !targetAddress.isActive;
 
     try {
-      // Optimistic Update
+      // Optimistic Update: Only change the target address
       setAddresses((prev) =>
-        prev.map((addr) => {
-          if (addr.id === targetAddress.id) {
-            return { ...addr, isActive: newActiveState };
-          }
-          // If making this address active, set others to inactive
-          if (newActiveState) {
-            return { ...addr, isActive: false };
-          }
-          return addr;
-        })
+        prev.map((addr) =>
+          addr.id === targetAddress.id ? { ...addr, isActive: newActiveState } : addr
+        )
       );
 
       const res = await fetch(`/api/address/${targetAddress.id}`, {
@@ -229,7 +222,7 @@ export default function CompanyAddressesPage() {
             </span>
           </h1>
           <p className="text-slate-blue dark:text-platinum text-sm max-w-xl">
-            Manage your physical company locations, operational hubs, and toggle active status.
+            Manage your physical company locations, operational hubs, and toggle active status. Multiple facilities can be active simultaneously.
           </p>
         </div>
 
@@ -620,7 +613,7 @@ export default function CompanyAddressesPage() {
                       className="w-4 h-4 rounded border-navy-deep/20 text-gold-polished focus:ring-gold-polished"
                     />
                     <label htmlFor="isActive" className="text-xs font-semibold text-navy-deep dark:text-alabaster cursor-pointer">
-                      Set as Primary Active Company Address
+                      Set as Active Operational Hub
                     </label>
                   </div>
 

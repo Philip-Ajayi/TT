@@ -1,7 +1,7 @@
 // app/(admin)/orders/page.tsx
 'use client';
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -18,7 +18,9 @@ import {
   ShieldCheck,
   History,
   X,
-  CreditCard
+  CreditCard,
+  Building2,
+  Check,
 } from "lucide-react";
 
 interface Order {
@@ -28,8 +30,14 @@ interface Order {
   currency: string;
   netAmount: number | null;
   paymentDate?: string | null;
+  companyAddressId?: string | null;
   customerName?: string;
   customerEmail?: string;
+}
+
+interface WorkplaceItem {
+  id: string;
+  address: string;
 }
 
 interface PaginationMeta {
@@ -46,12 +54,26 @@ interface AdminLog {
   details: string;
 }
 
+const STATUS_TABS = [
+  'All',
+  'Initiated',
+  'Confirmed',
+  'Paid',
+  'Processing',
+  'Processed',
+  'Delivered',
+  'Canceled'
+] as const;
+
 export default function AdminOrdersPage() {
   const router = useRouter();
 
+  const [selectedStatusTab, setSelectedStatusTab] = useState<string>("All");
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
-  const [customerSearch, setCustomerSearch] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [selectedWorkplaceId, setSelectedWorkplaceId] = useState<string>("");
+  const [availableWorkplaces, setAvailableWorkplaces] = useState<WorkplaceItem[]>([]);
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>({
@@ -69,7 +91,7 @@ export default function AdminOrdersPage() {
   const [logs, setLogs] = useState<AdminLog[]>([]);
   const [logsLoading, setLogsLoading] = useState<boolean>(false);
 
-  const fetchOrders = async (page: number) => {
+  const fetchOrders = useCallback(async (page: number) => {
     try {
       setLoading(true);
       setError(null);
@@ -78,10 +100,11 @@ export default function AdminOrdersPage() {
         page: page.toString(),
       });
 
+      if (selectedStatusTab !== "All") params.append("status", selectedStatusTab);
       if (startDate) params.append("startDate", startDate);
       if (endDate) params.append("endDate", endDate);
-      if (customerSearch.trim())
-        params.append("search", customerSearch.trim());
+      if (searchQuery.trim()) params.append("search", searchQuery.trim());
+      if (selectedWorkplaceId) params.append("workplaceId", selectedWorkplaceId);
 
       const res = await fetch(`/api/orders?${params.toString()}`);
       if (!res.ok) {
@@ -90,6 +113,7 @@ export default function AdminOrdersPage() {
 
       const data = await res.json();
       setOrders(data.orders || []);
+      setAvailableWorkplaces(data.availableWorkplaces || []);
       setMeta({
         page: data.page,
         pageSize: data.pageSize,
@@ -101,11 +125,11 @@ export default function AdminOrdersPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedStatusTab, startDate, endDate, searchQuery, selectedWorkplaceId]);
 
   useEffect(() => {
     fetchOrders(currentPage);
-  }, [currentPage]);
+  }, [fetchOrders, currentPage]);
 
   const handleFetchLogs = async (orderId: string) => {
     setSelectedOrderId(orderId);
@@ -132,11 +156,10 @@ export default function AdminOrdersPage() {
   const handleResetFilters = () => {
     setStartDate("");
     setEndDate("");
-    setCustomerSearch("");
+    setSearchQuery("");
+    setSelectedWorkplaceId("");
+    setSelectedStatusTab("All");
     setCurrentPage(1);
-    setTimeout(() => {
-      fetchOrders(1);
-    }, 50);
   };
 
   const getStatusBadge = (status: string) => {
@@ -148,10 +171,24 @@ export default function AdminOrdersPage() {
         </span>
       );
     }
-    if (s === "pending" || s === "processing") {
+    if (s === "confirmed") {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold uppercase bg-blue-500/10 text-blue-500 border border-blue-500/20">
+          <Check className="w-3 h-3" /> Confirmed
+        </span>
+      );
+    }
+    if (s === "processing" || s === "processed") {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">
           <Clock className="w-3 h-3" /> {status}
+        </span>
+      );
+    }
+    if (s === "canceled") {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold uppercase bg-red-500/10 text-red-500 border border-red-500/20">
+          <X className="w-3 h-3" /> {status}
         </span>
       );
     }
@@ -165,26 +202,42 @@ export default function AdminOrdersPage() {
   return (
     <div className="w-full pt-32 pb-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto flex-1 flex flex-col">
       {/* Page Title */}
-      <div className="text-left mb-12">
-        <h1 className="text-4xl font-black uppercase tracking-tight mb-3">
+      <div className="text-left mb-6">
+        <h1 className="text-4xl font-black uppercase tracking-tight mb-2">
           Order{" "}
           <span className="bg-gradient-to-r from-gold-polished via-gold-metallic to-gold-pastel bg-clip-text text-transparent">
             Management
           </span>
         </h1>
         <p className="text-slate-blue dark:text-platinum text-sm max-w-xl">
-          View all orders, filter by date, search customers, and inspect administrative logs.
+          Search orders by ID or customer, filter by facility workplace, status, and date range.
         </p>
       </div>
 
-      {/* Filters (Date + Customer Search) */}
+      {/* ONE-CLICK STATUS TABS */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-6 scrollbar-none">
+        {STATUS_TABS.map((tab) => (
+          <button
+            key={tab}
+            onClick={() => {
+              setSelectedStatusTab(tab);
+              setCurrentPage(1);
+            }}
+            className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider shrink-0 transition-all ${
+              selectedStatusTab === tab
+                ? "bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark shadow-md"
+                : "border border-navy-deep/10 dark:border-white/10 bg-white/40 dark:bg-navy-deep/40 text-slate-blue dark:text-platinum hover:border-gold-polished"
+            }`}
+          >
+            {tab}
+          </button>
+        ))}
+      </div>
+
+      {/* Filters Form */}
       <div className="w-full mb-8 rounded-3xl border border-navy-deep/10 dark:border-white/10 p-5 liquid-glass-light dark:liquid-glass-dark shadow-xl">
-        <form
-          onSubmit={handleFilterSubmit}
-          className="flex flex-col gap-4 w-full"
-        >
-          {/* Row 1: date inputs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <form onSubmit={handleFilterSubmit} className="flex flex-col gap-4 w-full">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="flex flex-col gap-1.5">
               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">
                 <Calendar className="w-3 h-3 text-gold-polished" /> Start Date
@@ -193,9 +246,10 @@ export default function AdminOrdersPage() {
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/40 dark:bg-navy-deep/40 text-xs text-navy-deep dark:text-alabaster focus:outline-none focus:border-gold-polished transition-all"
+                className="w-full px-4 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/40 dark:bg-navy-deep/40 text-xs focus:outline-none focus:border-gold-polished transition-all"
               />
             </div>
+
             <div className="flex flex-col gap-1.5">
               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">
                 <Calendar className="w-3 h-3 text-gold-polished" /> End Date
@@ -204,37 +258,60 @@ export default function AdminOrdersPage() {
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/40 dark:bg-navy-deep/40 text-xs text-navy-deep dark:text-alabaster focus:outline-none focus:border-gold-polished transition-all"
+                className="w-full px-4 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/40 dark:bg-navy-deep/40 text-xs focus:outline-none focus:border-gold-polished transition-all"
               />
             </div>
+
+            {availableWorkplaces.length > 1 && (
+              <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">
+                  <Building2 className="w-3 h-3 text-gold-polished" /> Workplace Facility
+                </label>
+                <select
+                  value={selectedWorkplaceId}
+                  onChange={(e) => setSelectedWorkplaceId(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/40 dark:bg-navy-deep/40 text-xs focus:outline-none focus:border-gold-polished transition-all"
+                >
+                  <option value="">All Permitted Workplaces</option>
+                  {availableWorkplaces.map((wp) => (
+                    <option key={wp.id} value={wp.id}>
+                      {wp.address}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
-          {/* Row 2: customer search + buttons */}
           <div className="flex flex-col sm:flex-row items-end gap-4">
             <div className="w-full sm:flex-1 flex flex-col gap-1.5">
               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">
-                <User className="w-3 h-3 text-gold-polished" /> Customer
+                <Search className="w-3 h-3 text-gold-polished" /> Search By Order ID or Customer
               </label>
-              <input
-                type="text"
-                placeholder="Search by name or email…"
-                value={customerSearch}
-                onChange={(e) => setCustomerSearch(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/40 dark:bg-navy-deep/40 text-xs text-navy-deep dark:text-alabaster focus:outline-none focus:border-gold-polished transition-all"
-              />
+              <div className="relative w-full">
+                <User className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Enter Order ID, customer name, or email…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/40 dark:bg-navy-deep/40 text-xs focus:outline-none focus:border-gold-polished transition-all"
+                />
+              </div>
             </div>
+
             <div className="flex items-center gap-3 w-full sm:w-auto shrink-0">
               <button
                 type="submit"
-                className="flex-1 sm:flex-none px-6 py-3 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-opacity flex items-center justify-center gap-2 shadow-md"
+                className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-opacity flex items-center justify-center gap-2 shadow-md"
               >
-                <Search className="w-3.5 h-3.5" /> Search
+                <Search className="w-3.5 h-3.5" /> Filter Orders
               </button>
-              {(startDate || endDate || customerSearch) && (
+              {(startDate || endDate || searchQuery || selectedWorkplaceId || selectedStatusTab !== "All") && (
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="px-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-semibold uppercase hover:bg-navy-deep/5 dark:hover:bg-white/5 transition-colors text-slate-blue dark:text-platinum"
+                  className="px-4 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-semibold uppercase hover:bg-navy-deep/5 transition-colors text-slate-blue dark:text-platinum"
                 >
                   Clear All
                 </button>
@@ -244,7 +321,7 @@ export default function AdminOrdersPage() {
         </form>
       </div>
 
-      {/* Orders Table */}
+      {/* Orders Table Area */}
       <div className="flex-1 w-full flex flex-col justify-between">
         <AnimatePresence mode="wait">
           {loading ? (
@@ -261,57 +338,17 @@ export default function AdminOrdersPage() {
               </p>
             </motion.div>
           ) : error ? (
-            <motion.div
-              key="error"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              className="py-16 flex justify-center text-center max-w-md mx-auto"
-            >
-              <div className="liquid-glass-light dark:liquid-glass-dark border border-red-500/30 p-8 rounded-3xl shadow-xl w-full">
-                <AlertCircle className="w-10 h-10 text-red-500 mx-auto mb-3" />
-                <h3 className="text-base font-bold mb-1">
-                  Could not load orders
-                </h3>
-                <p className="text-xs text-slate-blue dark:text-platinum mb-4 opacity-80">
-                  {error}
-                </p>
-                <button
-                  onClick={() => fetchOrders(currentPage)}
-                  className="px-5 py-2 rounded-xl bg-gold-polished text-white text-xs font-bold uppercase tracking-wider shadow-md"
-                >
-                  Try Again
-                </button>
-              </div>
-            </motion.div>
+            <div className="py-16 text-center text-red-500 font-semibold">{error}</div>
           ) : orders.length === 0 ? (
-            <motion.div
-              key="empty"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="py-20 text-center liquid-glass-light dark:liquid-glass-dark rounded-3xl border border-dashed border-navy-deep/10 dark:border-white/10 p-12"
-            >
+            <div className="py-20 text-center liquid-glass-light dark:liquid-glass-dark rounded-3xl border border-dashed border-navy-deep/10 dark:border-white/10 p-12">
               <FileText className="w-12 h-12 text-slate-400 mx-auto mb-4 opacity-60" />
-              <h3 className="text-lg font-bold mb-1 text-navy-deep dark:text-alabaster">
-                No Orders Found
-              </h3>
-              <p className="text-xs text-slate-blue dark:text-platinum max-w-sm mx-auto opacity-70">
-                {startDate || endDate || customerSearch
-                  ? "No orders match your search criteria."
-                  : "There are no orders in the system yet."}
-              </p>
-            </motion.div>
+              <h3 className="text-lg font-bold mb-1">No Orders Found</h3>
+              <p className="text-xs text-slate-400">Try adjusting your filters or tab selections.</p>
+            </div>
           ) : (
-            <motion.div
-              key="table"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="w-full overflow-hidden rounded-3xl border border-navy-deep/10 dark:border-white/10 liquid-glass-light dark:liquid-glass-dark shadow-2xl"
-            >
+            <div className="w-full overflow-hidden rounded-3xl border border-navy-deep/10 dark:border-white/10 liquid-glass-light dark:liquid-glass-dark shadow-2xl">
               <div className="w-full overflow-x-auto">
-                <table className="w-full text-left border-collapse min-w-[800px]">
+                <table className="w-full text-left border-collapse min-w-[850px]">
                   <thead>
                     <tr className="border-b border-navy-deep/10 dark:border-white/10 bg-navy-deep/[2%] dark:bg-white/[2%]">
                       <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400">
@@ -341,15 +378,15 @@ export default function AdminOrdersPage() {
                         initial={{ opacity: 0, y: 4 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: idx * 0.02 }}
-                        className="border-b border-navy-deep/5 dark:border-white/5 last:border-0 hover:bg-navy-deep/[1%] dark:hover:bg-white/[1%] transition-colors group cursor-pointer"
+                        className="border-b border-navy-deep/5 dark:border-white/5 last:border-0 hover:bg-navy-deep/[1%] transition-colors group cursor-pointer"
                       >
-                        <td 
+                        <td
                           onClick={() => router.push(`/admin/orders/${order.id}`)}
-                          className="px-6 py-4 text-xs font-mono text-navy-deep dark:text-alabaster selection:bg-gold-metallic/30"
+                          className="px-6 py-4 text-xs font-mono font-bold text-gold-polished selection:bg-gold-metallic/30"
                         >
-                          #{order.id.substring(0, 8).toUpperCase()}…
+                          #{order.id}
                         </td>
-                        <td 
+                        <td
                           onClick={() => router.push(`/admin/orders/${order.id}`)}
                           className="px-6 py-4"
                         >
@@ -362,20 +399,17 @@ export default function AdminOrdersPage() {
                             </span>
                           </div>
                         </td>
-                        <td 
+                        <td
                           onClick={() => router.push(`/admin/orders/${order.id}`)}
                           className="px-6 py-4 text-xs text-slate-blue dark:text-platinum font-medium"
                         >
-                          {new Date(order.createdAt).toLocaleDateString(
-                            undefined,
-                            {
-                              year: "numeric",
-                              month: "short",
-                              day: "numeric",
-                            }
-                          )}
+                          {new Date(order.createdAt).toLocaleDateString(undefined, {
+                            year: "numeric",
+                            month: "short",
+                            day: "numeric",
+                          })}
                         </td>
-                        <td 
+                        <td
                           onClick={() => router.push(`/admin/orders/${order.id}`)}
                           className="px-6 py-4"
                         >
@@ -388,7 +422,7 @@ export default function AdminOrdersPage() {
                             )}
                           </div>
                         </td>
-                        <td 
+                        <td
                           onClick={() => router.push(`/admin/orders/${order.id}`)}
                           className="px-6 py-4 text-xs font-bold text-right text-navy-deep dark:text-alabaster"
                         >
@@ -414,7 +448,7 @@ export default function AdminOrdersPage() {
                   </tbody>
                 </table>
               </div>
-            </motion.div>
+            </div>
           )}
         </AnimatePresence>
 
@@ -422,29 +456,20 @@ export default function AdminOrdersPage() {
         {!loading && !error && meta.totalPages > 1 && (
           <div className="flex items-center justify-between mt-8 pt-4 border-t border-navy-deep/5 dark:border-white/5 w-full">
             <span className="text-xs font-medium text-slate-blue dark:text-platinum opacity-70">
-              Page <b>{meta.page}</b> of {meta.totalPages} (
-              {meta.totalCount} total orders)
+              Page <b>{meta.page}</b> of {meta.totalPages} ({meta.totalCount} total orders)
             </span>
             <div className="flex items-center gap-2">
               <button
                 disabled={currentPage === 1}
-                onClick={() =>
-                  setCurrentPage((prev) => Math.max(prev - 1, 1))
-                }
+                onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
                 className="p-2 rounded-xl border border-navy-deep/10 dark:border-white/10 text-slate-blue dark:text-platinum disabled:opacity-40 hover:bg-gold-metallic/5 transition-colors"
-                aria-label="Previous Page"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <button
                 disabled={currentPage === meta.totalPages}
-                onClick={() =>
-                  setCurrentPage((prev) =>
-                    Math.min(prev + 1, meta.totalPages)
-                  )
-                }
+                onClick={() => setCurrentPage((prev) => Math.min(prev + 1, meta.totalPages))}
                 className="p-2 rounded-xl border border-navy-deep/10 dark:border-white/10 text-slate-blue dark:text-platinum disabled:opacity-40 hover:bg-gold-metallic/5 transition-colors"
-                aria-label="Next Page"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -457,13 +482,13 @@ export default function AdminOrdersPage() {
       {selectedOrderId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <div className="w-full max-w-2xl bg-white dark:bg-navy-deep rounded-3xl border border-navy-deep/10 dark:border-white/10 p-6 shadow-2xl relative max-h-[80vh] flex flex-col">
-            <div className="flex justify-between items-center pb-4 border-b border-navy-deep/5 dark:border-white/5">
+            <div className="flex justify-between items-center pb-4 border-b border-navy-deep/5">
               <h3 className="text-base font-black uppercase flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-gold-polished" /> Admin Logs
+                <ShieldCheck className="w-5 h-5 text-gold-polished" /> Admin Logs #{selectedOrderId}
               </h3>
               <button
                 onClick={() => setSelectedOrderId(null)}
-                className="p-1.5 rounded-full hover:bg-navy-deep/5 dark:hover:bg-white/5"
+                className="p-1.5 rounded-full hover:bg-navy-deep/5"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -479,13 +504,16 @@ export default function AdminOrdersPage() {
                 <p className="text-xs text-slate-400 text-center py-8">No admin logs recorded for this order.</p>
               ) : (
                 logs.map((log, index) => (
-                  <div key={index} className="p-3.5 rounded-2xl bg-navy-deep/[2%] dark:bg-white/[2%] border border-navy-deep/5 dark:border-white/5 text-xs space-y-1">
+                  <div
+                    key={index}
+                    className="p-3.5 rounded-2xl bg-navy-deep/[2%] dark:bg-white/[2%] border text-xs space-y-1"
+                  >
                     <div className="flex justify-between font-bold">
                       <span>{log.adminName}</span>
                       <span className="text-[10px] text-gold-polished font-mono">{log.action}</span>
                     </div>
                     {log.workplace && log.workplace.length > 0 && (
-                      <p className="text-[10px] opacity-60">Workplace: {log.workplace.join(', ')}</p>
+                      <p className="text-[10px] opacity-60">Workplace: {log.workplace.join(", ")}</p>
                     )}
                     <p className="text-slate-blue dark:text-platinum mt-1">{log.details}</p>
                   </div>
