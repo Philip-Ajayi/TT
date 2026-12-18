@@ -12,33 +12,76 @@ export async function GET(req: Request) {
 
   const { role, workplaceIds } = authCheck.user!;
   const { searchParams } = new URL(req.url);
-  const search = searchParams.get('search') || '';
-  const page = parseInt(searchParams.get('page') || '1', 10);
-  const limit = parseInt(searchParams.get('limit') || '20', 10);
+
+  const search = (searchParams.get('search') || '').trim();
+  const workplaceIdParam = searchParams.get('workplaceId');
+  const startDate = searchParams.get('startDate');
+  const endDate = searchParams.get('endDate');
+  const spotDate = searchParams.get('date');
+
+  const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
+  const limit = Math.max(1, parseInt(searchParams.get('limit') || '20', 10));
   const offset = (page - 1) * limit;
 
-  if (role === 'admin' && workplaceIds.length === 0) {
-    return NextResponse.json({
-      users: [],
-      pagination: { page, limit, totalCount: 0, totalPages: 0 },
-    });
+  // 1. Resolve accessible workplaces
+  let targetWorkplaceIds: string[] = [];
+  if (role === 'superadmin') {
+    if (workplaceIdParam) targetWorkplaceIds = [workplaceIdParam];
+  } else {
+    if (workplaceIds.length === 0) {
+      return NextResponse.json({
+        users: [],
+        pagination: { page, limit, totalCount: 0, totalPages: 0 },
+      });
+    }
+    if (workplaceIdParam) {
+      if (!workplaceIds.includes(workplaceIdParam)) {
+        return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
+      }
+      targetWorkplaceIds = [workplaceIdParam];
+    } else {
+      targetWorkplaceIds = workplaceIds;
+    }
   }
 
-  const paidOrderWorkplaceFilter =
-    role === 'admin'
-      ? Prisma.sql`AND "companyAddressId" IN (${Prisma.join(workplaceIds)})`
+  // 2. Date filters (optional for user list; if omitted, checks all-time orders for these users)
+  let dateCondition = Prisma.empty;
+  if (spotDate) {
+    const start = new Date(spotDate);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(spotDate);
+    end.setHours(23, 59, 59, 999);
+    dateCondition = Prisma.sql`AND wo."createdAt" >= ${start} AND wo."createdAt" <= ${end}`;
+  } else if (startDate || endDate) {
+    const start = startDate ? new Date(startDate) : new Date('1900-01-01');
+    const end = endDate ? new Date(endDate) : new Date();
+    if (endDate) end.setHours(23, 59, 59, 999);
+    dateCondition = Prisma.sql`AND wo."createdAt" >= ${start} AND wo."createdAt" <= ${end}`;
+  }
+
+  // 3. SQL workplace fragments
+  const workplaceOrderCondition =
+    targetWorkplaceIds.length > 0
+      ? Prisma.sql`AND wo."companyAddressId" IN (${Prisma.join(targetWorkplaceIds)})`
       : Prisma.empty;
 
-  const userWorkplaceFilter =
-    role === 'admin'
+  // Restricts user listing to customers who have placed at least one order in the targeted workplace(s)
+  const userBelongsToWorkplaceCondition =
+    targetWorkplaceIds.length > 0
       ? Prisma.sql`AND EXISTS (
           SELECT 1 FROM "Order" wo
           WHERE wo."userId" = u.id
-            AND wo."companyAddressId" IN (${Prisma.join(workplaceIds)})
+            ${workplaceOrderCondition}
         )`
       : Prisma.empty;
 
+  // Search filter
+  const searchCondition = search
+    ? Prisma.sql`AND (u.name ILIKE ${'%' + search + '%'} OR u.email ILIKE ${'%' + search + '%'})`
+    : Prisma.empty;
+
   try {
+    // 4. Query paginated customers with their paid order count and total spent
     const users = await prisma.$queryRaw<any[]>`
       SELECT
         u.id,
@@ -46,35 +89,38 @@ export async function GET(req: Request) {
         u.email,
         u.role,
         u."createdAt",
-        COALESCE(p.paid_count, 0)::int AS "paidCount"
+        COALESCE(stats.order_count, 0)::int AS "totalOrders",
+        COALESCE(stats.paid_count, 0)::int AS "paidOrdersCount",
+        COALESCE(stats.total_spent, 0)::float AS "totalSpent"
       FROM "User" u
       LEFT JOIN (
-        SELECT "userId", COUNT(*)::int AS paid_count
-        FROM "Order"
-        WHERE "paymentDate" IS NOT NULL ${paidOrderWorkplaceFilter}
-        GROUP BY "userId"
-      ) p ON u.id = p."userId"
-      WHERE (
-        ${search} = '' OR
-        u.name ILIKE ${'%' + search + '%'} OR
-        u.email ILIKE ${'%' + search + '%'}
-      )
-      ${userWorkplaceFilter}
-      ORDER BY "paidCount" DESC, u.name ASC
+        SELECT 
+          wo."userId",
+          COUNT(*)::int AS order_count,
+          COUNT(CASE WHEN wo.status IN ('Paid', 'Processing', 'Processed', 'Delivered') THEN 1 END)::int AS paid_count,
+          SUM(CASE WHEN wo.status IN ('Paid', 'Processing', 'Processed', 'Delivered') THEN COALESCE(wo.netamount, 0) ELSE 0 END) AS total_spent
+        FROM "Order" wo
+        WHERE 1=1
+          ${workplaceOrderCondition}
+          ${dateCondition}
+        GROUP BY wo."userId"
+      ) stats ON u.id = stats."userId"
+      WHERE u.role = 'customer'
+        ${searchCondition}
+        ${userBelongsToWorkplaceCondition}
+      ORDER BY "paidOrdersCount" DESC, u.name ASC
       LIMIT ${limit} OFFSET ${offset}
     `;
 
+    // 5. Total count for pagination
     const countResult = await prisma.$queryRaw<[{ count: bigint }]>`
       SELECT COUNT(*) as count
       FROM "User" u
-      WHERE (
-        ${search} = '' OR
-        u.name ILIKE ${'%' + search + '%'} OR
-        u.email ILIKE ${'%' + search + '%'}
-      )
-      ${userWorkplaceFilter}
+      WHERE u.role = 'customer'
+        ${searchCondition}
+        ${userBelongsToWorkplaceCondition}
     `;
-    const totalCount = Number(countResult[0].count);
+    const totalCount = Number(countResult[0]?.count || 0);
 
     return NextResponse.json({
       users,
@@ -86,7 +132,7 @@ export async function GET(req: Request) {
       },
     });
   } catch (error) {
-    console.error('Users list error:', error);
+    console.error('Dashboard users query error:', error);
     return NextResponse.json({ message: 'Internal Server Error' }, { status: 500 });
   }
 }

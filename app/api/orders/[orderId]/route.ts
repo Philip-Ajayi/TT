@@ -38,7 +38,8 @@ export async function GET(
     const order = await prisma.order.findFirst({
       where: whereClause,
       include: {
-        user: { select: { name: true } },
+        user: { select: { name: true, email: true } },
+        companyAddress: { select: { address: true } }, // 👈 Fetch the readable facility address
         deliveryGroups: {
           include: {
             subOrders: true,
@@ -55,6 +56,8 @@ export async function GET(
       id: order.id,
       createdAt: order.createdAt,
       status: order.status,
+      companyAddressId: order.companyAddressId,
+      companyAddress: order.companyAddress?.address || null, // 👈 Readable company facility address
       invoiceIssued: order.invoiceIssued,
       currency: order.currencyCode,
       phoneNumber: order.phoneNumber,
@@ -64,12 +67,17 @@ export async function GET(
       totalReturnDeliveryFee: order.totalreturndeliveryfee,
       totalAmount: order.totalAmount,
       discountAmount: order.discountAmount,
+      discountRuleCode: order.discountRuleCode,
       netAmount: order.netamount,
       customerName: order.user?.name || null,
+      customerEmail: order.user?.email || null,
       deliveryGroups: order.deliveryGroups.map((dg) => ({
         id: dg.id,
         deliveryMode: dg.deliveryMode,
         processingRuleName: dg.processingRuleName,
+        processingRuleId: dg.processingRuleId,
+        pickAddressId: dg.pickAddressId,
+        returnAddressId: dg.returnAddressId,
         pickdeliveryfee: dg.pickdeliveryfee,
         returndeliveryfee: dg.returndeliveryfee,
         pickdeliverycode: dg.pickdeliverycode,
@@ -79,6 +87,10 @@ export async function GET(
         returnLocation: dg.returnLocation,
         subOrders: dg.subOrders.map((so) => ({
           id: so.id,
+          clothId: so.clothId,
+          variantId: so.variantId,
+          clothPartialServiceId: so.clothPartialServiceId,
+          variantPartialServiceId: so.variantPartialServiceId,
           name: so.subOrderName,
           quantity: so.quantity,
           finalPrice: so.finalPrice,
@@ -103,7 +115,6 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ orderId: string }> }
 ) {
-  // Enforce admin/superadmin + 'orders:edit' scope
   const authCheck = await validateRouteAuth({
     requiredScopes: ['orders:edit'],
   });
@@ -113,7 +124,6 @@ export async function PUT(
   const { orderId } = await params;
 
   try {
-    // 1. Load existing order with all relations
     const existingOrder = await prisma.order.findFirst({
       where: { id: orderId },
       include: {
@@ -129,7 +139,13 @@ export async function PUT(
       return NextResponse.json({ message: 'Order not found' }, { status: 404 });
     }
 
-    // Enforce workplace restriction for admins
+    if (!['Initiated', 'Confirmed'].includes(existingOrder.status)) {
+      return NextResponse.json(
+        { message: `Orders in "${existingOrder.status}" status are locked from editing.` },
+        { status: 400 }
+      );
+    }
+
     if (
       role === 'admin' &&
       (!existingOrder.companyAddressId ||
@@ -141,6 +157,7 @@ export async function PUT(
       );
     }
 
+    const wasAlreadyConfirmed = existingOrder.status === 'Confirmed';
     const body = await req.json();
     const {
       currencyCode,
@@ -148,6 +165,8 @@ export async function PUT(
       discountAmount,
       deliveryGroups: incomingGroups,
     } = body;
+
+    const targetOrderStatus = 'Confirmed';
 
     // ---------- 2. CURRENCY CHANGE ----------
     let activeCurrencyCode = existingOrder.currencyCode;
@@ -228,6 +247,7 @@ export async function PUT(
             processingRuleId: ig.processingRuleId,
             pickAddressId: ig.pickAddressId ?? null,
             returnAddressId: ig.returnAddressId ?? null,
+            status: null,
           };
 
           const incomingSubOrders = ig.subOrders || [];
@@ -248,6 +268,7 @@ export async function PUT(
               group.processingRuleId,
               activeCurrencyCode,
             );
+            prepared.status = null;
             newSubOrders.push(prepared);
           }
           group.subOrders = newSubOrders;
@@ -389,7 +410,13 @@ export async function PUT(
     existingOrder.totalAmount = totalAmount;
 
     // ---------- 6. DISCOUNT HANDLING ----------
-    if ('discountRuleCode' in body && discountRuleCode === null) {
+    if (discountAmount !== undefined) {
+      const numericDiscount = new Prisma.Decimal(Math.max(0, Number(discountAmount) || 0));
+      existingOrder.discountRuleId = null;
+      existingOrder.discountRuleCode = null;
+      existingOrder.discountAmount = numericDiscount;
+      existingOrder.netamount = Prisma.Decimal.max(new Prisma.Decimal(0), totalAmount.minus(numericDiscount));
+    } else if ('discountRuleCode' in body && discountRuleCode === null) {
       existingOrder.discountRuleId = null;
       existingOrder.discountRuleCode = null;
       existingOrder.discountAmount = new Prisma.Decimal(0);
@@ -414,12 +441,7 @@ export async function PUT(
       existingOrder.discountRuleId = rule.id;
       existingOrder.discountRuleCode = rule.code;
       existingOrder.discountAmount = totalDiscount;
-      existingOrder.netamount = totalAmount.minus(totalDiscount);
-    } else if (discountAmount !== undefined) {
-      existingOrder.discountRuleId = null;
-      existingOrder.discountRuleCode = null;
-      existingOrder.discountAmount = new Prisma.Decimal(discountAmount);
-      existingOrder.netamount = totalAmount.minus(discountAmount);
+      existingOrder.netamount = Prisma.Decimal.max(new Prisma.Decimal(0), totalAmount.minus(totalDiscount));
     } else if (existingOrder.discountRuleId) {
       const rule = await prisma.discountRule.findUnique({ where: { id: existingOrder.discountRuleId } });
       if (rule) {
@@ -436,10 +458,10 @@ export async function PUT(
           deduction.servicesDiscount + deduction.pickDeliveryDiscount + deduction.returnDeliveryDiscount
         );
         existingOrder.discountAmount = totalDiscount;
-        existingOrder.netamount = totalAmount.minus(totalDiscount);
+        existingOrder.netamount = Prisma.Decimal.max(new Prisma.Decimal(0), totalAmount.minus(totalDiscount));
       }
     } else {
-      existingOrder.netamount = totalAmount.minus(existingOrder.discountAmount ?? 0);
+      existingOrder.netamount = Prisma.Decimal.max(new Prisma.Decimal(0), totalAmount.minus(existingOrder.discountAmount ?? 0));
     }
 
     // ---------- 7. PERSIST TO DATABASE ----------
@@ -469,7 +491,7 @@ export async function PUT(
         pickdeliveryfee: dg.pickdeliveryfee,
         returndeliveryfee: dg.returndeliveryfee,
         groupNumber: dg.groupNumber,
-        status: dg.status,
+        status: null,
         pickdeliverycode: dg.pickdeliverycode,
         returndeliverycode: dg.returndeliverycode,
         subOrders: {
@@ -481,7 +503,7 @@ export async function PUT(
             quantity: so.quantity,
             finalPrice: so.finalPrice,
             subOrderName: so.subOrderName,
-            status: so.status,
+            status: null,
           })),
         },
       }));
@@ -489,6 +511,7 @@ export async function PUT(
       const result = await tx.order.update({
         where: { id: existingOrder.id },
         data: {
+          status: targetOrderStatus,
           currencyCode: activeCurrencyCode,
           totalAmount: existingOrder.totalAmount,
           totalpickdeliveryfee: existingOrder.totalpickdeliveryfee,
@@ -511,42 +534,62 @@ export async function PUT(
         },
       });
 
+      const actionType = wasAlreadyConfirmed ? 'ORDER_RECONFIRMED' : 'ORDER_CONFIRMED';
+      const logDetails = wasAlreadyConfirmed
+        ? `Order #${orderId} modified & reconfirmed by ${adminName || 'Admin'}. New Net: ${existingOrder.netamount}`
+        : `Order #${orderId} reviewed and confirmed by ${adminName || 'Admin'}. Net: ${existingOrder.netamount}`;
+
       await tx.adminLog.create({
         data: {
           adminId,
           adminName: adminName || 'Admin',
           orderId: existingOrder.id,
-          action: 'ORDER_EDITED',
-          details: `Updated order details/pricing (currency: ${activeCurrencyCode}, net: ${existingOrder.netamount})`,
+          action: actionType,
+          details: logDetails,
+        },
+      });
+
+      await tx.notification.create({
+        data: {
+          userId: existingOrder.userId,
+          title: wasAlreadyConfirmed ? 'Order Updated & Re-Confirmed' : 'Order Confirmed - Ready For Payment',
+          message: wasAlreadyConfirmed
+            ? `Your order #${orderId} has been updated with reconfirmed pricing. Review your order: /orders/${orderId}`
+            : `Your order #${orderId} has been confirmed. You may now review your invoice and pay: /orders/${orderId}`,
+          type: 'ORDER_UPDATE',
+          orderId,
         },
       });
 
       return result;
     });
 
-    // ---------- 8. FORMAT RESPONSE ----------
     const customer = await prisma.user.findUnique({
       where: { id: updatedOrder.userId },
-      select: { name: true },
+      select: { name: true, email: true },
     });
 
     const response: any = {
       id: updatedOrder.id,
       createdAt: updatedOrder.createdAt,
       status: updatedOrder.status,
+      companyAddressId: updatedOrder.companyAddressId,
       currency: updatedOrder.currencyCode,
       phoneNumber: updatedOrder.phoneNumber,
       customerName: customer?.name || null,
+      customerEmail: customer?.email || null,
       totalServiceAmount: updatedOrder.totalserviceamount,
       totalPickDeliveryFee: updatedOrder.totalpickdeliveryfee,
       totalReturnDeliveryFee: updatedOrder.totalreturndeliveryfee,
       totalAmount: updatedOrder.totalAmount,
       discountAmount: updatedOrder.discountAmount,
+      discountRuleCode: updatedOrder.discountRuleCode,
       netAmount: updatedOrder.netamount,
       deliveryGroups: updatedOrder.deliveryGroups.map((dg) => ({
         id: dg.id,
         deliveryMode: dg.deliveryMode,
         processingRuleName: dg.processingRuleName,
+        processingRuleId: dg.processingRuleId,
         pickdeliveryfee: dg.pickdeliveryfee,
         returndeliveryfee: dg.returndeliveryfee,
         pickdeliverycode: dg.pickdeliverycode,
@@ -555,35 +598,30 @@ export async function PUT(
         pickLocation: dg.pickLocation,
         returnLocation: dg.returnLocation,
         subOrders: dg.subOrders.map((so) => ({
+          id: so.id,
           name: so.subOrderName,
           quantity: so.quantity,
           finalPrice: so.finalPrice,
+          status: so.status,
         })),
       })),
     };
 
     return NextResponse.json(response);
-  } catch (error) {
+  } catch (error: any) {
     console.error('Order update error:', error);
-    return NextResponse.json({ message: 'Internal Server Error' }, { status: 500 });
+    return NextResponse.json({ message: error.message || 'Internal Server Error' }, { status: 500 });
   }
 }
-
-// Keep your existing helper functions (`generateGroupId`, `prepareSubOrder`, `computeDeliveryFee`) below...
 
 // ----------------------------------------------------------------------
 // HELPER FUNCTIONS
 // ----------------------------------------------------------------------
 
-/** Generate a unique id for a new delivery group */
 function generateGroupId(orderId: string): string {
   return `${orderId}-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
 }
 
-/**
- * Prepare a suborder (new or existing) for a delivery group.
- * Handles missing product/processing rule gracefully.
- */
 async function prepareSubOrder(
   incoming: any,
   existing: any,
@@ -604,7 +642,6 @@ async function prepareSubOrder(
     throw new Error('Suborder quantity must be positive');
   }
 
-  // Lookup product price
   let basePriceNgn: number | null = null;
   let productName = '';
   if (variantId) {
@@ -642,7 +679,6 @@ async function prepareSubOrder(
     }
   }
 
-  // Processing multiplier (0 if rule deleted)
   let processingMultiplier = 0;
   const procRule = await prisma.processingRule.findUnique({ where: { id: processingRuleId } });
   if (procRule) {
@@ -665,7 +701,6 @@ async function prepareSubOrder(
     finalPrice = result.isSpecial ? null : result.finalPrice;
   } else if (existing) {
     if (existing.finalPrice && existing.quantity) {
-      // Scale existing final price proportionally to new quantity
       finalPrice = (Number(existing.finalPrice) / existing.quantity) * quantity;
     } else {
       throw new Error('Cannot determine final price; please provide finalPrice explicitly');
@@ -688,13 +723,10 @@ async function prepareSubOrder(
     finalPrice: new Prisma.Decimal(finalPrice),
     subOrderName: productName || existing?.subOrderName || '',
     status: existing?.status,
-    oldQuantity: existing?.quantity,   // temporary, not persisted
+    oldQuantity: existing?.quantity,
   };
 }
 
-/**
- * Compute delivery fee, falling back to proportional scaling if address missing.
- */
 async function computeDeliveryFee(
   addressId: string | null,
   companyAddress: any,
@@ -709,7 +741,6 @@ async function computeDeliveryFee(
 
   const address = await prisma.customerAddress.findUnique({ where: { id: addressId } });
   if (!address) {
-    // Address deleted – scale existing fee
     if (existingFee !== undefined && oldTotalQuantity && oldTotalQuantity > 0) {
       return new Prisma.Decimal((existingFee / oldTotalQuantity) * totalQuantity);
     }

@@ -12,68 +12,98 @@ export async function GET(req: Request) {
 
   const { role, workplaceIds } = authCheck.user!;
   const { searchParams } = new URL(req.url);
+  const workplaceIdParam = searchParams.get('workplaceId');
   const startDate = searchParams.get('startDate');
   const endDate = searchParams.get('endDate');
+  const spotDate = searchParams.get('date');
   const page = parseInt(searchParams.get('page') || '1', 10);
   const limit = parseInt(searchParams.get('limit') || '20', 10);
   const offset = (page - 1) * limit;
 
-  if (role === 'admin' && workplaceIds.length === 0) {
-    return NextResponse.json({
-      transactions: [],
-      pagination: { page, limit, totalCount: 0, totalPages: 0 },
-    });
+  // Resolve target workplace IDs
+  let targetWorkplaceIds: string[] = [];
+  if (role === 'superadmin') {
+    if (workplaceIdParam) targetWorkplaceIds = [workplaceIdParam];
+  } else {
+    if (workplaceIds.length === 0) {
+      return NextResponse.json({
+        transactions: [],
+        pagination: { page, limit, totalCount: 0, totalPages: 0 },
+      });
+    }
+    if (workplaceIdParam) {
+      if (!workplaceIds.includes(workplaceIdParam)) {
+        return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
+      }
+      targetWorkplaceIds = [workplaceIdParam];
+    } else {
+      targetWorkplaceIds = workplaceIds;
+    }
   }
 
-  const start = startDate ? new Date(startDate) : new Date('1900-01-01');
-  const end = endDate ? new Date(endDate) : new Date('2100-01-01');
-  if (endDate) end.setHours(23, 59, 59, 999);
+  // Date setup: Default to current month if unspecified
+  let start: Date;
+  let end: Date;
 
-  const paymentDateCondition =
-    startDate || endDate
-      ? Prisma.sql`AND o."paymentDate" >= ${start} AND o."paymentDate" <= ${end}`
-      : Prisma.empty;
+  if (spotDate) {
+    start = new Date(spotDate);
+    start.setHours(0, 0, 0, 0);
+    end = new Date(spotDate);
+    end.setHours(23, 59, 59, 999);
+  } else if (startDate || endDate) {
+    start = startDate ? new Date(startDate) : new Date('1900-01-01');
+    end = endDate ? new Date(endDate) : new Date();
+    if (endDate) end.setHours(23, 59, 59, 999);
+  } else {
+    const now = new Date();
+    start = new Date(now.getFullYear(), now.getMonth(), 1);
+    end = now;
+  }
 
-  const expenseDateCondition =
-    startDate || endDate
-      ? Prisma.sql`AND e."createdAt" >= ${start} AND e."createdAt" <= ${end}`
-      : Prisma.empty;
+  const orderDateCondition = Prisma.sql`AND o."createdAt" >= ${start} AND o."createdAt" <= ${end}`;
+  const expenseDateCondition = Prisma.sql`AND e."createdAt" >= ${start} AND e."createdAt" <= ${end}`;
 
   const orderWorkplaceCondition =
-    role === 'admin'
-      ? Prisma.sql`AND o."companyAddressId" IN (${Prisma.join(workplaceIds)})`
+    targetWorkplaceIds.length > 0
+      ? Prisma.sql`AND o."companyAddressId" IN (${Prisma.join(targetWorkplaceIds)})`
       : Prisma.empty;
 
   const expenseWorkplaceCondition =
-    role === 'admin'
-      ? Prisma.sql`AND e."companyAddressId" IN (${Prisma.join(workplaceIds)})`
+    targetWorkplaceIds.length > 0
+      ? Prisma.sql`AND e."companyAddressId" IN (${Prisma.join(targetWorkplaceIds)})`
       : Prisma.empty;
 
   try {
     const transactions = await prisma.$queryRaw<any[]>`
       SELECT * FROM (
         SELECT
-          'payment' AS type,
+          'inflow' AS type,
           o.id,
           o."userId" AS "userId",
           u.name AS "userName",
           o.netamount AS amount,
           o."currencyCode" AS "currencyCode",
-          o."paymentDate" AS date
+          o.status AS status,
+          o."createdAt" AS date
         FROM "Order" o
         JOIN "User" u ON o."userId" = u.id
-        WHERE o."paymentDate" IS NOT NULL ${paymentDateCondition} ${orderWorkplaceCondition}
+        WHERE o.status IN ('Paid', 'Processing', 'Processed', 'Delivered')
+          ${orderDateCondition}
+          ${orderWorkplaceCondition}
         UNION ALL
         SELECT
-          'expense' AS type,
+          'outflow' AS type,
           e.id,
-          e.creator AS "adminId",
-          e.category AS "category",
+          e.creator AS "userId",
+          e.category AS "userName",
           e."Amount" AS amount,
           e."currencyCode" AS "currencyCode",
+          'Expense' AS status,
           e."createdAt" AS date
         FROM "Expense" e
-        WHERE 1=1 ${expenseDateCondition} ${expenseWorkplaceCondition}
+        WHERE 1=1
+          ${expenseDateCondition}
+          ${expenseWorkplaceCondition}
       ) combined
       ORDER BY date DESC
       LIMIT ${limit} OFFSET ${offset}
@@ -81,9 +111,15 @@ export async function GET(req: Request) {
 
     const countResult = await prisma.$queryRaw<[{ count: bigint }]>`
       SELECT COUNT(*) as count FROM (
-        SELECT o.id FROM "Order" o WHERE o."paymentDate" IS NOT NULL ${paymentDateCondition} ${orderWorkplaceCondition}
+        SELECT o.id FROM "Order" o
+        WHERE o.status IN ('Paid', 'Processing', 'Processed', 'Delivered')
+          ${orderDateCondition}
+          ${orderWorkplaceCondition}
         UNION ALL
-        SELECT e.id FROM "Expense" e WHERE 1=1 ${expenseDateCondition} ${expenseWorkplaceCondition}
+        SELECT e.id FROM "Expense" e
+        WHERE 1=1
+          ${expenseDateCondition}
+          ${expenseWorkplaceCondition}
       ) combined
     `;
     const totalCount = Number(countResult[0].count);

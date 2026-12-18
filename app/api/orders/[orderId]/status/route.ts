@@ -3,56 +3,63 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { validateRouteAuth } from '@/lib/auth-util';
 
-const ORDER_STATUS_HIERARCHY = [
-  'Received',
-  'Confirmed',
-  'Paid',
+// Linear status progression accessible by step directions ('next' / 'prev')
+const PROGRESSION_PIPELINE = [
   'Processing',
   'Processed',
   'Delivered',
 ] as const;
 
+// Allowed sub-statuses on subOrders and deliveryGroups
 const SUB_STATUS_HIERARCHY = [
   'Processing',
   'Processed',
   'Delivered',
 ] as const;
 
-function getNextStatus(
-  current: string | null,
-  target: 'order' | 'sub',
-  direction?: 'next' | 'prev'
-): string {
-  const list: readonly string[] =
-    target === 'order' ? ORDER_STATUS_HIERARCHY : SUB_STATUS_HIERARCHY;
+type SubStatus = (typeof SUB_STATUS_HIERARCHY)[number];
 
-  if (!current) {
-    return list[0];
-  }
+// Standalone order-level statuses that bypass the linear hierarchy
+const NON_HIERARCHICAL_ORDER_STATUSES = ['Confirmed', 'Canceled'] as const;
 
-  const index = list.indexOf(current);
-  if (index === -1) return list[0];
+// Resolves lowest rank among sibling/group statuses:
+// If any status is null/blank, it returns 'Processing'.
+// Otherwise, it returns the lowest in Processing -> Processed -> Delivered.
+function resolveLowestRank(statuses: (string | null)[]): SubStatus {
+  if (statuses.length === 0) return 'Processing';
 
-  if (direction === 'next') {
-    return list[Math.min(index + 1, list.length - 1)];
-  } else if (direction === 'prev') {
-    return list[Math.max(index - 1, 0)];
-  }
-  return current;
-}
+  let lowestIdx = SUB_STATUS_HIERARCHY.length - 1;
 
-function getLowestSubStatus(statuses: (string | null)[]): string {
-  // Treat null or unknown sibling statuses as 'Processing' (index 0)
-  // so a group/order cannot advance to 'Processed'/'Delivered' while siblings are unfinished
-  let minIndex = SUB_STATUS_HIERARCHY.length - 1;
   for (const s of statuses) {
-    const idx = s ? SUB_STATUS_HIERARCHY.indexOf(s as any) : -1;
-    const effectiveIdx = idx === -1 ? 0 : idx;
-    if (effectiveIdx < minIndex) {
-      minIndex = effectiveIdx;
+    if (!s) {
+      // Blank status forces fallback to Processing
+      return 'Processing';
+    }
+    const idx = SUB_STATUS_HIERARCHY.indexOf(s as SubStatus);
+    if (idx === -1) {
+      return 'Processing';
+    }
+    if (idx < lowestIdx) {
+      lowestIdx = idx;
     }
   }
-  return SUB_STATUS_HIERARCHY[minIndex];
+
+  return SUB_STATUS_HIERARCHY[lowestIdx];
+}
+
+function getNextLinearStatus(
+  current: string | null,
+  list: readonly string[],
+  direction: 'next' | 'prev'
+): string {
+  const currentIndex = current ? list.indexOf(current) : 0;
+  if (currentIndex === -1) return list[0];
+
+  if (direction === 'next') {
+    return list[Math.min(currentIndex + 1, list.length - 1)];
+  } else {
+    return list[Math.max(currentIndex - 1, 0)];
+  }
 }
 
 function generateReturnCode(): string {
@@ -79,6 +86,15 @@ export async function PATCH(
       return NextResponse.json({ message: 'Invalid targetType' }, { status: 400 });
     }
 
+    // 1. FORBIDDEN CHECK: Admins cannot manually set status to Initiated or Paid
+    const FORBIDDEN_ADMIN_STATUSES = ['Initiated', 'Paid'];
+    if (explicitStatus && FORBIDDEN_ADMIN_STATUSES.includes(explicitStatus)) {
+      return NextResponse.json(
+        { message: `Forbidden: Setting status to "${explicitStatus}" is not permitted on this route.` },
+        { status: 403 }
+      );
+    }
+
     const order = await prisma.order.findUnique({
       where: { id: orderId },
       include: {
@@ -92,11 +108,10 @@ export async function PATCH(
       return NextResponse.json({ message: 'Order not found' }, { status: 404 });
     }
 
-    // Enforce workplace restriction for admins
+    // 2. Workplace check for non-superadmins
     if (
       adminUser.role === 'admin' &&
-      (!order.companyAddressId ||
-        !adminUser.workplaceIds.includes(order.companyAddressId))
+      (!order.companyAddressId || !adminUser.workplaceIds.includes(order.companyAddressId))
     ) {
       return NextResponse.json(
         { message: 'Forbidden: Order is outside your assigned workplace' },
@@ -104,73 +119,57 @@ export async function PATCH(
       );
     }
 
-    // Validate explicitStatus against allowed list if provided
-    if (explicitStatus !== undefined) {
-      const allowedList: readonly string[] =
-        targetType === 'order' ? ORDER_STATUS_HIERARCHY : SUB_STATUS_HIERARCHY;
-      if (!allowedList.includes(explicitStatus)) {
-        return NextResponse.json(
-          { message: `Invalid status "${explicitStatus}" for ${targetType}` },
-          { status: 400 }
-        );
-      }
-    }
-
     await prisma.$transaction(async (tx) => {
-      // 1. Direct SubOrder Update (verified to belong to this order)
-      if (targetType === 'subOrder') {
-        const subOrder = await tx.subOrder.findFirst({
-          where: { id: targetId, deliveryGroup: { orderId } },
-        });
-        if (!subOrder) throw new Error('SubOrder not found on this order');
-
-        const newSubStatus =
-          explicitStatus || getNextStatus(subOrder.status, 'sub', direction);
-
-        await tx.subOrder.update({
-          where: { id: targetId },
-          data: { status: newSubStatus },
-        });
-      }
-
-      // 2. Direct DeliveryGroup Update (verified to belong to this order)
-      if (targetType === 'deliveryGroup') {
-        const group = await tx.deliveryGroup.findFirst({
-          where: { id: targetId, orderId },
-        });
-        if (!group) throw new Error('DeliveryGroup not found on this order');
-
-        const newGroupStatus =
-          explicitStatus || getNextStatus(group.status, 'sub', direction);
-
-        await tx.deliveryGroup.update({
-          where: { id: targetId },
-          data: { status: newGroupStatus },
-        });
-
-        await tx.subOrder.updateMany({
-          where: { deliveryGroupId: targetId },
-          data: { status: newGroupStatus },
-        });
-      }
-
-      // 3. Direct Order Update
+      // ==========================================
+      // CASE 1: TARGET IS ORDER
+      // ==========================================
       if (targetType === 'order') {
-        const newOrderStatus =
-          explicitStatus || getNextStatus(order.status, 'order', direction);
+        let newOrderStatus: string;
 
+        // A. Non-hierarchical statuses: Confirmed & Canceled
+        if (
+          explicitStatus &&
+          NON_HIERARCHICAL_ORDER_STATUSES.includes(explicitStatus as any)
+        ) {
+          newOrderStatus = explicitStatus;
+        } else if (explicitStatus) {
+          // B. Explicit linear progression status
+          if (!PROGRESSION_PIPELINE.includes(explicitStatus as any)) {
+            throw new Error(`Invalid status "${explicitStatus}" for order`);
+          }
+          newOrderStatus = explicitStatus;
+        } else if (direction) {
+          // C. Stepping next / prev along Processing -> Processed -> Delivered
+          newOrderStatus = getNextLinearStatus(
+            order.status,
+            PROGRESSION_PIPELINE,
+            direction
+          );
+        } else {
+          throw new Error('Either direction or explicitStatus must be provided');
+        }
+
+        // Update the order record
         await tx.order.update({
           where: { id: orderId },
-          data: {
-            status: newOrderStatus,
-            // Optional: record paymentDate automatically when marked Paid
-            ...(newOrderStatus === 'Paid' && !order.paymentDate
-              ? { paymentDate: new Date() }
-              : {}),
-          },
+          data: { status: newOrderStatus },
         });
 
-        if ((SUB_STATUS_HIERARCHY as readonly string[]).includes(newOrderStatus)) {
+        // If Confirmed or Canceled: Clear status and codes on delivery groups and suborders
+        if (NON_HIERARCHICAL_ORDER_STATUSES.includes(newOrderStatus as any)) {
+          for (const dg of order.deliveryGroups) {
+            await tx.deliveryGroup.update({
+              where: { id: dg.id },
+              data: { status: null, returndeliverycode: null },
+            });
+            await tx.subOrder.updateMany({
+              where: { deliveryGroupId: dg.id },
+              data: { status: null },
+            });
+          }
+        } else if (PROGRESSION_PIPELINE.includes(newOrderStatus as any)) {
+          // If changed to Processing, Processed, or Delivered:
+          // All groups and suborders copy the new order status
           for (const dg of order.deliveryGroups) {
             await tx.deliveryGroup.update({
               where: { id: dg.id },
@@ -184,69 +183,133 @@ export async function PATCH(
         }
       }
 
-      // --- RECALCULATE INHERITED STATUSES ---
-      const updatedOrder = await tx.order.findUnique({
-        where: { id: orderId },
-        include: {
-          deliveryGroups: {
-            include: { subOrders: true },
-          },
-        },
-      });
+      // ==========================================
+      // CASE 2: TARGET IS DELIVERY GROUP
+      // ==========================================
+      if (targetType === 'deliveryGroup') {
+        const group = await tx.deliveryGroup.findFirst({
+          where: { id: targetId, orderId },
+        });
+        if (!group) throw new Error('DeliveryGroup not found on this order');
 
-      if (!updatedOrder) return;
+        let newGroupStatus: SubStatus;
 
-      // Rule C: Delivery Group inherits lowest status of its suborders
-      if (targetType === 'subOrder') {
-        for (const dg of updatedOrder.deliveryGroups) {
-          const hasStarted = dg.subOrders.some((so) =>
-            Boolean(so.status && SUB_STATUS_HIERARCHY.includes(so.status as any))
-          );
-
-          if (hasStarted) {
-            const lowestSubStatus = getLowestSubStatus(
-              dg.subOrders.map((so) => so.status)
-            );
-            await tx.deliveryGroup.update({
-              where: { id: dg.id },
-              data: { status: lowestSubStatus },
-            });
-            dg.status = lowestSubStatus;
+        if (explicitStatus) {
+          if (!SUB_STATUS_HIERARCHY.includes(explicitStatus as any)) {
+            throw new Error(`Invalid sub-status "${explicitStatus}" for deliveryGroup`);
           }
+          newGroupStatus = explicitStatus as SubStatus;
+        } else if (direction) {
+          newGroupStatus = getNextLinearStatus(
+            group.status,
+            SUB_STATUS_HIERARCHY,
+            direction
+          ) as SubStatus;
+        } else {
+          throw new Error('Either direction or explicitStatus must be provided');
         }
-      }
 
-      // Rule E: Order inherits lowest status of its delivery groups
-      if (targetType !== 'order') {
-        const hasAnyGroupStarted = updatedOrder.deliveryGroups.some((dg) =>
-          Boolean(dg.status && SUB_STATUS_HIERARCHY.includes(dg.status as any))
+        // 1. Group gets updated
+        await tx.deliveryGroup.update({
+          where: { id: targetId },
+          data: { status: newGroupStatus },
+        });
+
+        // 2. All suborders under this delivery group copy the same status
+        await tx.subOrder.updateMany({
+          where: { deliveryGroupId: targetId },
+          data: { status: newGroupStatus },
+        });
+
+        // 3. Order inherits the lowest rank among all delivery groups in this order
+        const allGroups = await tx.deliveryGroup.findMany({ where: { orderId } });
+        const allGroupStatuses = allGroups.map((g) =>
+          g.id === targetId ? newGroupStatus : g.status
         );
+        const inheritedOrderStatus = resolveLowestRank(allGroupStatuses);
 
-        if (hasAnyGroupStarted) {
-          const lowestDgStatus = getLowestSubStatus(
-            updatedOrder.deliveryGroups.map((dg) => dg.status)
-          );
-          await tx.order.update({
-            where: { id: orderId },
-            data: { status: lowestDgStatus },
-          });
-        }
+        await tx.order.update({
+          where: { id: orderId },
+          data: { status: inheritedOrderStatus },
+        });
       }
 
-      // Rule G: Return Delivery Code Generation / Nullification
-      // Generate when Processed (ready for return); keep when Delivered; clear if reverted
+      // ==========================================
+      // CASE 3: TARGET IS SUBORDER
+      // ==========================================
+      if (targetType === 'subOrder') {
+        const subOrder = await tx.subOrder.findFirst({
+          where: { id: targetId, deliveryGroup: { orderId } },
+          include: { deliveryGroup: true },
+        });
+        if (!subOrder) throw new Error('SubOrder not found on this order');
+
+        let newSubStatus: SubStatus;
+
+        if (explicitStatus) {
+          if (!SUB_STATUS_HIERARCHY.includes(explicitStatus as any)) {
+            throw new Error(`Invalid sub-status "${explicitStatus}" for subOrder`);
+          }
+          newSubStatus = explicitStatus as SubStatus;
+        } else if (direction) {
+          newSubStatus = getNextLinearStatus(
+            subOrder.status,
+            SUB_STATUS_HIERARCHY,
+            direction
+          ) as SubStatus;
+        } else {
+          throw new Error('Either direction or explicitStatus must be provided');
+        }
+
+        // 1. Update this suborder
+        await tx.subOrder.update({
+          where: { id: targetId },
+          data: { status: newSubStatus },
+        });
+
+        // 2. Parent Delivery Group inherits lowest rank among its sibling suborders
+        const siblingSubOrders = await tx.subOrder.findMany({
+          where: { deliveryGroupId: subOrder.deliveryGroupId },
+        });
+        const siblingStatuses = siblingSubOrders.map((s) =>
+          s.id === targetId ? newSubStatus : s.status
+        );
+        const inheritedGroupStatus = resolveLowestRank(siblingStatuses);
+
+        await tx.deliveryGroup.update({
+          where: { id: subOrder.deliveryGroupId },
+          data: { status: inheritedGroupStatus },
+        });
+
+        // 3. Order inherits lowest rank among all delivery groups
+        const allGroups = await tx.deliveryGroup.findMany({ where: { orderId } });
+        const allGroupStatuses = allGroups.map((g) =>
+          g.id === subOrder.deliveryGroupId ? inheritedGroupStatus : g.status
+        );
+        const inheritedOrderStatus = resolveLowestRank(allGroupStatuses);
+
+        await tx.order.update({
+          where: { id: orderId },
+          data: { status: inheritedOrderStatus },
+        });
+      }
+
+      // ==========================================
+      // RETURN CODE MANAGEMENT
+      // ==========================================
+      // Generate return code only if ready for return (Processed or Delivered);
+      // Nullify if reverted, Canceled, or Confirmed.
       const refreshedGroups = await tx.deliveryGroup.findMany({ where: { orderId } });
       for (const dg of refreshedGroups) {
         if (dg.returnLocation || dg.returnAddressId) {
-          const isReadyOrDelivered =
-            dg.status === 'Processed' || dg.status === 'Delivered';
+          const isReturnReady = dg.status === 'Processed' || dg.status === 'Delivered';
 
-          if (isReadyOrDelivered && !dg.returndeliverycode) {
+          if (isReturnReady && !dg.returndeliverycode) {
             await tx.deliveryGroup.update({
               where: { id: dg.id },
               data: { returndeliverycode: generateReturnCode() },
             });
-          } else if (!isReadyOrDelivered && dg.returndeliverycode) {
+          } else if (!isReturnReady && dg.returndeliverycode) {
             await tx.deliveryGroup.update({
               where: { id: dg.id },
               data: { returndeliverycode: null },
@@ -255,14 +318,14 @@ export async function PATCH(
         }
       }
 
-      // Rule I: Admin log & Customer Notification
+      // Audit Log & Notification
       await tx.adminLog.create({
         data: {
           adminId: adminUser.id,
           adminName: adminUser.name || 'Admin',
           orderId,
           action: 'STATUS_UPDATE',
-          details: `Updated status target [${targetType}:${targetId || orderId}] with direction/status [${direction || explicitStatus}]`,
+          details: `Updated [${targetType}:${targetId || orderId}] with [direction=${direction || 'none'}, explicitStatus=${explicitStatus || 'none'}]`,
         },
       });
 
@@ -279,7 +342,7 @@ export async function PATCH(
 
     return NextResponse.json({ message: 'Status updated successfully' });
   } catch (error: any) {
-    console.error(error);
+    console.error('Status patch error:', error);
     return NextResponse.json(
       { message: error.message || 'Internal Server Error' },
       { status: 500 }

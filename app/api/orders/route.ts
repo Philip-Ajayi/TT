@@ -6,7 +6,6 @@ import { hasRequiredScopes } from '@/lib/scopes';
 import { calculateMilesDistance } from '@/lib/utils/geo';
 import { determineSubOrderPrice, determineDeliveryFee, applyDiscountRule } from '@/lib/utils/order-helpers';
 
-
 export async function GET(req: Request) {
   // Allow customers and approved admins/superadmins;
   // we enforce 'orders:read' specifically if entering the admin view.
@@ -17,14 +16,21 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const type = url.searchParams.get('type');
+  const status = url.searchParams.get('status'); // 👈 1. Read status parameter
   const startDate = url.searchParams.get('startDate');
   const endDate = url.searchParams.get('endDate');
-  const search = url.searchParams.get('search');
+  const search = (url.searchParams.get('search') || '').trim();
+  const requestedWorkplaceId = url.searchParams.get('workplaceId');
   const page = parseInt(url.searchParams.get('page') || '1', 10) || 1;
   const pageSize = 20;
   const skip = (page - 1) * pageSize;
 
   let whereClause: any = {};
+
+  // Status tab filter
+  if (status && status !== 'All') {
+    whereClause.status = status; // 👈 2. Filter by status
+  }
 
   // Date filter
   if (startDate || endDate) {
@@ -39,22 +45,21 @@ export async function GET(req: Request) {
     }
   }
 
-  // Customer search filter (name or email)
+  // Search filter (Order ID, Customer Name, or Email)
   if (search) {
-    whereClause.user = {
-      OR: [
-        { name: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
-      ],
-    };
+    whereClause.OR = [
+      { id: { contains: search, mode: 'insensitive' } },
+      { user: { name: { contains: search, mode: 'insensitive' } } },
+      { user: { email: { contains: search, mode: 'insensitive' } } },
+    ];
   }
 
-  // Role, Scope & Workplace visibility
+  // Role & Workplace visibility
+  let availableWorkplaces: { id: string; address: string }[] = [];
+
   if (role === 'customer' || type === 'customer') {
-    // Customers can ONLY ever see their own orders (even if ?type=customer is omitted)
     whereClause.userId = id;
   } else {
-    // Admin dashboard view -> must have 'orders:read' scope (superadmin bypasses)
     if (!hasRequiredScopes(role, scopes, ['orders:read'])) {
       return NextResponse.json(
         { message: 'Forbidden: Missing orders:read scope' },
@@ -62,8 +67,17 @@ export async function GET(req: Request) {
       );
     }
 
-    if (role !== 'superadmin') {
-      // Admin -> also restrict to their assigned workplaces
+    if (role === 'superadmin') {
+      availableWorkplaces = await prisma.companyAddress.findMany({
+        where: { isActive: true },
+        select: { id: true, address: true },
+        orderBy: { address: 'asc' },
+      });
+
+      if (requestedWorkplaceId) {
+        whereClause.companyAddressId = requestedWorkplaceId;
+      }
+    } else {
       if (workplaceIds.length === 0) {
         return NextResponse.json({
           orders: [],
@@ -71,9 +85,27 @@ export async function GET(req: Request) {
           page,
           pageSize,
           totalPages: 0,
+          availableWorkplaces: [],
         });
       }
-      whereClause.companyAddressId = { in: workplaceIds };
+
+      availableWorkplaces = await prisma.companyAddress.findMany({
+        where: { id: { in: workplaceIds }, isActive: true },
+        select: { id: true, address: true },
+        orderBy: { address: 'asc' },
+      });
+
+      if (requestedWorkplaceId) {
+        if (!workplaceIds.includes(requestedWorkplaceId)) {
+          return NextResponse.json(
+            { message: 'Forbidden: Unauthorized workplace access' },
+            { status: 403 }
+          );
+        }
+        whereClause.companyAddressId = requestedWorkplaceId;
+      } else {
+        whereClause.companyAddressId = { in: workplaceIds };
+      }
     }
   }
 
@@ -87,6 +119,8 @@ export async function GET(req: Request) {
           status: true,
           currencyCode: true,
           netamount: true,
+          paymentDate: true,
+          companyAddressId: true,
           user: {
             select: {
               name: true,
@@ -107,6 +141,8 @@ export async function GET(req: Request) {
       status: order.status,
       currency: order.currencyCode,
       netAmount: order.netamount,
+      paymentDate: order.paymentDate,
+      companyAddressId: order.companyAddressId,
       customerName: order.user?.name || null,
       customerEmail: order.user?.email || null,
     }));
@@ -117,6 +153,7 @@ export async function GET(req: Request) {
       page,
       pageSize,
       totalPages: Math.ceil(totalCount / pageSize),
+      availableWorkplaces,
     });
   } catch (error) {
     console.error('Orders fetch error:', error);
@@ -126,6 +163,7 @@ export async function GET(req: Request) {
     );
   }
 }
+
 
 export async function POST(req: Request) {
   const authCheck = await validateRouteAuth(true);
@@ -142,7 +180,7 @@ export async function POST(req: Request) {
 
     const currency = await prisma.currency.findUnique({ where: { id: currencyId } });
     if (!currency) {
-      return NextResponse.json({ message: 'Invalid transactional core matrix currency metadata links' }, { status: 400 });
+      return NextResponse.json({ message: 'Invalid currency specified' }, { status: 400 });
     }
 
     const defaultCustomerAddress = await prisma.customerAddress.findFirst({
@@ -348,11 +386,9 @@ export async function POST(req: Request) {
       createdGroupsPayload.push(groupPayload);
     }
 
-    // ✨ NEW: Generate a shared random pick-delivery code if any group has a pick location
     let sharedPickCode: string | null = null;
     const anyPick = createdGroupsPayload.some((g: any) => g.pickLocation != null);
     if (anyPick) {
-      // random 6‑char alphanumeric, e.g. "X3K9MZ"
       sharedPickCode = Math.random().toString(36).substring(2, 8).toUpperCase();
     }
 
@@ -407,7 +443,7 @@ export async function POST(req: Request) {
         totalserviceamount,
         netamount,
         discountAmount: containsSpecialOrder ? null : totalDiscountSubtracted,
-        status: 'Received',
+        status: 'Initiated',
         discountRuleId: linkedDiscountId,
         discountRuleCode: linkedDiscountCode,
         companyAddressId: activeCompanyAddress.id, 
@@ -426,9 +462,9 @@ export async function POST(req: Request) {
             pickdeliveryfee: g.pickdeliveryfee,
             returndeliveryfee: g.returndeliveryfee,
             groupNumber: g.groupNumber,
-            // ✨ NEW: assign shared pick code only if group has a pick location
             pickdeliverycode: g.pickLocation ? sharedPickCode : null,
             returndeliverycode: null,
+            status: null,
             subOrders: {
               create: g.subOrders.map((s: any) => ({
                 clothId: s.clothId,
@@ -438,6 +474,7 @@ export async function POST(req: Request) {
                 quantity: s.quantity,
                 finalPrice: s.finalPrice,
                 subOrderName: s.name,
+                status: null,
               }))
             }
           }))

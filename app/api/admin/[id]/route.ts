@@ -49,7 +49,13 @@ export async function PATCH(
 
     const targetUser = await prisma.user.findUnique({
       where: { id: adminId },
-      select: { id: true, email: true, role: true },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        scopes: true,
+        workplaces: { select: { id: true } },
+      },
     });
 
     if (!targetUser) {
@@ -65,8 +71,127 @@ export async function PATCH(
 
     let logDetails = '';
 
-    switch (action) {
-      case 'revertToCustomer': {
+    // ==========================================
+    // ACTION 1: REVERT TO CUSTOMER
+    // ==========================================
+    if (action === 'revertToCustomer') {
+      await prisma.user.update({
+        where: { id: adminId },
+        data: {
+          role: 'customer',
+          adminApproved: false,
+          scopes: [],
+          workplaces: { set: [] },
+        },
+      });
+      logDetails = `Reverted ${targetUser.email} to customer (cleared all scopes & workplaces)`;
+    }
+
+    // ==========================================
+    // ACTION 2: APPROVE ADMIN
+    // (Must have at least one workplace AND at least one scope)
+    // ==========================================
+    else if (action === 'approve') {
+      const workspaceIds = parseWorkspaceIds(body);
+      if (workspaceIds.length === 0) {
+        return NextResponse.json(
+          { message: 'Approval requires at least one assigned workplace' },
+          { status: 400 }
+        );
+      }
+
+      if (body.scopes === undefined || !Array.isArray(body.scopes) || body.scopes.length === 0) {
+        return NextResponse.json(
+          { message: 'Approval requires at least one assigned permission scope' },
+          { status: 400 }
+        );
+      }
+
+      const scopeCheck = validateScopes(body.scopes);
+      if (!scopeCheck.valid) {
+        return NextResponse.json(
+          { message: `Invalid scopes: ${scopeCheck.invalid.join(', ')}` },
+          { status: 400 }
+        );
+      }
+
+      const existingWorkspaces = await prisma.companyAddress.findMany({
+        where: { id: { in: workspaceIds } },
+        select: { id: true },
+      });
+      if (existingWorkspaces.length !== workspaceIds.length) {
+        return NextResponse.json(
+          { message: 'One or more specified workspaces do not exist' },
+          { status: 404 }
+        );
+      }
+
+      await prisma.user.update({
+        where: { id: adminId },
+        data: {
+          role: 'admin',
+          adminApproved: true,
+          scopes: scopeCheck.scopes,
+          workplaces: {
+            set: workspaceIds.map((id) => ({ id })),
+          },
+        },
+      });
+
+      logDetails = `Approved admin ${targetUser.email} with workplaces [${workspaceIds.join(', ')}] and scopes [${scopeCheck.scopes.join(', ')}]`;
+    }
+
+    // ==========================================
+    // ACTION 3: UPDATE ACCESS / WORKPLACES / SCOPES
+    // (Demotes automatically if scopes OR workplaces become empty)
+    // ==========================================
+    else if (
+      action === 'updateAccess' ||
+      action === 'changeWorkspace' ||
+      action === 'changeScopes' ||
+      action === 'addAllScopes' ||
+      action === 'removeAllScopes'
+    ) {
+      let finalWorkplaceIds: string[] = targetUser.workplaces.map((w) => w.id);
+      let finalScopes: string[] = targetUser.scopes;
+
+      // Handle Workspaces update if sent
+      if (body.workspaceIds !== undefined || body.workspaceId !== undefined) {
+        finalWorkplaceIds = parseWorkspaceIds(body);
+      }
+
+      // Handle Scopes update if sent
+      if (action === 'addAllScopes') {
+        finalScopes = [...ALL_SCOPES];
+      } else if (action === 'removeAllScopes') {
+        finalScopes = [];
+      } else if (body.scopes !== undefined) {
+        const scopeCheck = validateScopes(body.scopes);
+        if (!scopeCheck.valid) {
+          return NextResponse.json(
+            { message: `Invalid scopes: ${scopeCheck.invalid.join(', ')}` },
+            { status: 400 }
+          );
+        }
+        finalScopes = scopeCheck.scopes;
+      }
+
+      // Validate workspace IDs exist in DB if any remain
+      if (finalWorkplaceIds.length > 0) {
+        const count = await prisma.companyAddress.count({
+          where: { id: { in: finalWorkplaceIds } },
+        });
+        if (count !== finalWorkplaceIds.length) {
+          return NextResponse.json(
+            { message: 'One or more specified workspaces do not exist' },
+            { status: 404 }
+          );
+        }
+      }
+
+      // ── RULE ENFORCEMENT: ──────────────────────────────────────
+      // If either workplaces OR scopes are empty, demote to customer!
+      if (finalWorkplaceIds.length === 0 || finalScopes.length === 0) {
         await prisma.user.update({
           where: { id: adminId },
           data: {
@@ -76,130 +201,54 @@ export async function PATCH(
             workplaces: { set: [] },
           },
         });
-        logDetails = `Reverted ${targetUser.email} to customer and cleared scopes/workplaces`;
-        break;
-      }
 
-      case 'approve': {
-        const workspaceIds = parseWorkspaceIds(body);
-        if (workspaceIds.length === 0) {
-          return NextResponse.json(
-            { message: 'At least one workspaceId or workspaceIds array is required for approval' },
-            { status: 400 }
-          );
-        }
+        const reason =
+          finalWorkplaceIds.length === 0 && finalScopes.length === 0
+            ? 'no workspaces and no scopes remaining'
+            : finalWorkplaceIds.length === 0
+            ? 'no assigned workplaces remaining'
+            : 'no assigned scopes remaining';
 
-        const existingWorkspaces = await prisma.companyAddress.findMany({
-          where: { id: { in: workspaceIds } },
-          select: { id: true },
-        });
-        if (existingWorkspaces.length !== workspaceIds.length) {
-          return NextResponse.json(
-            { message: 'One or more workspaces not found' },
-            { status: 404 }
-          );
-        }
+        logDetails = `Demoted ${targetUser.email} to customer because of ${reason}`;
 
-        let assignedScopes: AdminScope[] = [];
-        if (body.scopes !== undefined) {
-          const check = validateScopes(body.scopes);
-          if (!check.valid) {
-            return NextResponse.json(
-              { message: `Invalid scopes: ${check.invalid.join(', ')}` },
-              { status: 400 }
-            );
-          }
-          assignedScopes = check.scopes;
-        }
-
-        await prisma.user.update({
-          where: { id: adminId },
+        await prisma.adminLog.create({
           data: {
-            role: 'admin',
-            adminApproved: true,
-            scopes: assignedScopes,
-            workplaces: {
-              set: workspaceIds.map((id) => ({ id })),
-            },
+            adminId: superadmin.id,
+            adminName: superadmin.name || 'Superadmin',
+            action: 'ADMIN_DEMOTED_TO_CUSTOMER',
+            targetId: adminId,
+            details: logDetails,
           },
         });
 
-        logDetails = `Approved admin ${targetUser.email} with workspaces [${workspaceIds.join(', ')}] and scopes [${assignedScopes.join(', ') || 'none'}]`;
-        break;
-      }
-
-      case 'changeWorkspace':
-      case 'changeScopes':
-      case 'updateAccess': {
-        const updateData: any = {};
-        const logParts: string[] = [];
-
-        // Update workspaces if provided
-        if (body.workspaceIds !== undefined || body.workspaceId !== undefined) {
-          const workspaceIds = parseWorkspaceIds(body);
-          if (workspaceIds.length === 0) {
-            return NextResponse.json(
-              { message: 'At least one workspace must be assigned' },
-              { status: 400 }
-            );
-          }
-
-          const existingWorkspaces = await prisma.companyAddress.findMany({
-            where: { id: { in: workspaceIds } },
-            select: { id: true },
-          });
-          if (existingWorkspaces.length !== workspaceIds.length) {
-            return NextResponse.json(
-              { message: 'One or more workspaces not found' },
-              { status: 404 }
-            );
-          }
-
-          updateData.workplaces = {
-            set: workspaceIds.map((id) => ({ id })),
-          };
-          logParts.push(`workspaces: [${workspaceIds.join(', ')}]`);
-        }
-
-        // Update scopes if provided
-        if (body.scopes !== undefined) {
-          const check = validateScopes(body.scopes);
-          if (!check.valid) {
-            return NextResponse.json(
-              { message: `Invalid scopes: ${check.invalid.join(', ')}` },
-              { status: 400 }
-            );
-          }
-          updateData.scopes = check.scopes;
-          logParts.push(`scopes: [${check.scopes.join(', ') || 'none'}]`);
-        }
-
-        if (Object.keys(updateData).length === 0) {
-          return NextResponse.json(
-            { message: 'Provide workspaceIds/workspaceId and/or scopes to update' },
-            { status: 400 }
-          );
-        }
-
-        await prisma.user.update({
-          where: { id: adminId },
-          data: updateData,
+        return NextResponse.json({
+          message: `Admin demoted to customer role because they have ${reason}.`,
+          demoted: true,
         });
-
-        logDetails = `Updated access for ${targetUser.email} (${logParts.join('; ')})`;
-        break;
       }
 
-      default:
-        return NextResponse.json(
-          {
-            message:
-              'Invalid action. Use "revertToCustomer", "approve", "updateAccess", "changeWorkspace", or "changeScopes"',
+      // Admin has valid workplaces & scopes -> persist updates
+      await prisma.user.update({
+        where: { id: adminId },
+        data: {
+          role: 'admin',
+          adminApproved: true,
+          scopes: finalScopes,
+          workplaces: {
+            set: finalWorkplaceIds.map((id) => ({ id })),
           },
-          { status: 400 }
-        );
+        },
+      });
+
+      logDetails = `Updated ${targetUser.email}: workplaces [${finalWorkplaceIds.join(', ')}], scopes [${finalScopes.join(', ')}]`;
+    } else {
+      return NextResponse.json(
+        { message: 'Invalid action specified' },
+        { status: 400 }
+      );
     }
 
+    // Audit Log
     await prisma.adminLog.create({
       data: {
         adminId: superadmin.id,
@@ -210,9 +259,9 @@ export async function PATCH(
       },
     });
 
-    return NextResponse.json({ message: 'Operation completed successfully' });
+    return NextResponse.json({ message: 'Operation completed successfully', demoted: false });
   } catch (error) {
-    console.error('Admin operation error:', error);
+    console.error('Admin management PATCH error:', error);
     return NextResponse.json(
       { message: 'Internal Server Error' },
       { status: 500 }
