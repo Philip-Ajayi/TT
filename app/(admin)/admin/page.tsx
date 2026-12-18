@@ -1,36 +1,45 @@
-// app/(admin)/admin/expenditure/page.tsx
+// app/(admin)/admin/page.tsx
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
+  Users,
   TrendingUp,
   TrendingDown,
-  ChevronLeft,
-  ChevronRight,
-  Filter,
+  ShoppingBag,
+  Clock,
   RefreshCw,
   AlertCircle,
-  User,
-  Tag,
-  Calendar,
+  PackageCheck,
+  Filter,
+  DollarSign,
   Plus,
   X,
+  XCircle,
   Building2,
-  DollarSign
+  ChevronDown,
+  CreditCard
 } from "lucide-react";
 
-interface Transaction {
-  type: "inflow" | "outflow" | "payment" | "expense";
-  id: string;
-  userId?: string;
-  userName?: string;
-  adminId?: string;
-  category?: string;
-  amount: number;
-  currencyCode: string;
-  date: string;
-  status?: string;
+interface OverviewData {
+  totalCustomers: number;
+  totalOrders: number;
+  financials: {
+    revenueByCurrency: Record<string, number>;
+    expenseByCurrency: Record<string, number>;
+    netByCurrency: Record<string, number>;
+    canceledTotalZero: number;
+  };
+  orderPipeline: {
+    canceled: { count: number; orderIds: string[] };
+    stuckAtPaid: { count: number; orderIds: string[] };
+    processing: { count: number; orderIds: string[] };
+    processed: { count: number; orderIds: string[] };
+    delivered: { count: number; orderIds: string[] };
+    initiated: { count: number; orderIds: string[] };
+    confirmed: { count: number; orderIds: string[] };
+  };
 }
 
 interface WorkplaceItem {
@@ -38,22 +47,8 @@ interface WorkplaceItem {
   address: string;
 }
 
-interface PaginationMeta {
-  page: number;
-  limit: number;
-  totalCount: number;
-  totalPages: number;
-}
-
-export default function ExpenditureSpreadPage() {
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [pagination, setPagination] = useState<PaginationMeta>({
-    page: 1,
-    limit: 20,
-    totalCount: 0,
-    totalPages: 1,
-  });
-
+export default function AdminDashboardPage() {
+  const [data, setData] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,34 +57,34 @@ export default function ExpenditureSpreadPage() {
   const [endDate, setEndDate] = useState<string>("");
   const [selectedWorkplaceId, setSelectedWorkplaceId] = useState<string>("");
   const [availableWorkplaces, setAvailableWorkplaces] = useState<WorkplaceItem[]>([]);
-  const [currentPage, setCurrentPage] = useState<number>(1);
-  const [limit, setLimit] = useState<number>(20);
 
-  // Add Expense Modal
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalAmount, setModalAmount] = useState("");
-  const [modalCurrency, setModalCurrency] = useState("NGN");
-  const [modalCategory, setModalCategory] = useState("");
-  const [modalWorkplaceId, setModalWorkplaceId] = useState("");
-  const [modalLoading, setModalLoading] = useState(false);
-  const [modalError, setModalError] = useState<string | null>(null);
+  // Expanded order list drawer/modal
+  const [inspectModal, setInspectModal] = useState<{ title: string; orderIds: string[] } | null>(null);
 
-  // 1. Fetch available workplaces
+  // Quick Add Expense Modal State
+  const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
+  const [expenseAmount, setExpenseAmount] = useState("");
+  const [expenseCurrency, setExpenseCurrency] = useState("NGN");
+  const [expenseCategory, setExpenseCategory] = useState("");
+  const [expenseWorkplaceId, setExpenseWorkplaceId] = useState("");
+  const [expenseLoading, setExpenseLoading] = useState(false);
+  const [expenseError, setExpenseError] = useState<string | null>(null);
+
+  // Load workplaces
   useEffect(() => {
     fetch("/api/workplaces")
       .then((res) => res.json())
-      .then((data) => {
-        const wps = data.workplaces || [];
+      .then((resData) => {
+        const wps = resData.workplaces || [];
         setAvailableWorkplaces(wps);
         if (wps.length === 1) {
-          setModalWorkplaceId(wps[0].id);
+          setExpenseWorkplaceId(wps[0].id);
         }
       })
       .catch(console.error);
   }, []);
 
-  // 2. Fetch Spread Transactions
-  const fetchTransactions = useCallback(async () => {
+  const fetchDashboardData = useCallback(async () => {
     setLoading(true);
     setError(null);
 
@@ -98,78 +93,66 @@ export default function ExpenditureSpreadPage() {
       if (startDate) params.append("startDate", startDate);
       if (endDate) params.append("endDate", endDate);
       if (selectedWorkplaceId) params.append("workplaceId", selectedWorkplaceId);
-      params.append("page", currentPage.toString());
-      params.append("limit", limit.toString());
 
-      const res = await fetch(`/api/dashboard/spread?${params.toString()}`);
+      const res = await fetch(`/api/dashboard/overview?${params.toString()}`);
       if (!res.ok) {
-        throw new Error(`Failed to fetch transactions (${res.status})`);
+        throw new Error(`Failed to fetch dashboard data (${res.status})`);
       }
 
-      const data = await res.json();
-      setTransactions(data.transactions || []);
-      setPagination(
-        data.pagination || {
-          page: 1,
-          limit: 20,
-          totalCount: 0,
-          totalPages: 1,
-        }
-      );
+      const result: OverviewData = await res.json();
+      setData(result);
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred");
     } finally {
       setLoading(false);
     }
-  }, [startDate, endDate, selectedWorkplaceId, currentPage, limit]);
+  }, [startDate, endDate, selectedWorkplaceId]);
 
   useEffect(() => {
-    fetchTransactions();
-  }, [fetchTransactions]);
+    fetchDashboardData();
+  }, [fetchDashboardData]);
 
   const handleResetFilters = () => {
     setStartDate("");
     setEndDate("");
     setSelectedWorkplaceId("");
-    setCurrentPage(1);
   };
 
-  const handleAddExpense = async (e: React.FormEvent) => {
+  const handleCreateExpense = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!modalWorkplaceId || !modalAmount || !modalCategory) {
-      setModalError("Please fill out all required fields.");
+    if (!expenseWorkplaceId || !expenseAmount || !expenseCategory) {
+      setExpenseError("Please fill out all fields.");
       return;
     }
 
     try {
-      setModalLoading(true);
-      setModalError(null);
+      setExpenseLoading(true);
+      setExpenseError(null);
 
       const res = await fetch("/api/expenses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          companyAddressId: modalWorkplaceId,
-          amount: parseFloat(modalAmount),
-          currencyCode: modalCurrency,
-          category: modalCategory,
+          companyAddressId: expenseWorkplaceId,
+          amount: parseFloat(expenseAmount),
+          currencyCode: expenseCurrency,
+          category: expenseCategory,
         }),
       });
 
       if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData.message || "Failed to log expense");
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || "Could not log expense");
       }
 
-      // Reset and close
-      setModalAmount("");
-      setModalCategory("");
-      setIsModalOpen(false);
-      fetchTransactions();
+      setExpenseAmount("");
+      setExpenseCategory("");
+      setIsExpenseModalOpen(false);
+      fetchDashboardData();
     } catch (err: any) {
-      setModalError(err.message);
+      setExpenseError(err.message);
     } finally {
-      setModalLoading(false);
+      setExpenseLoading(false);
     }
   };
 
@@ -179,53 +162,42 @@ export default function ExpenditureSpreadPage() {
         style: "currency",
         currency: currencyCode,
         maximumFractionDigits: 2,
-      }).format(val);
+      }).format(val || 0);
     } catch {
-      return `${currencyCode} ${val.toLocaleString()}`;
+      return `${currencyCode} ${(val || 0).toLocaleString()}`;
     }
-  };
-
-  const formatDate = (dateString: string) => {
-    if (!dateString) return "N/A";
-    const date = new Date(dateString);
-    return date.toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
   };
 
   return (
     <div className="w-full min-h-screen pt-24 pb-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8">
-      {/* HEADER & FILTER TOOLBAR */}
+      {/* HEADER & ACTION CONTROLS */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6 pb-6 border-b border-navy-deep/10 dark:border-white/10">
         <div>
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
-            Financial{" "}
+            Dashboard{" "}
             <span className="bg-gradient-to-r from-gold-polished via-gold-metallic to-gold-pastel bg-clip-text text-transparent">
-              Spread & Ledger
+              Analytics
             </span>
           </h1>
           <p className="text-sm text-slate-blue dark:text-platinum mt-1">
-            Audit customer payment inflows and facility operational expenses in a unified timeline.
+            Real-time pipeline diagnostics, facility revenue, and operational expenses.
           </p>
         </div>
 
-        {/* Action Button: Log Expense */}
-        <button
-          onClick={() => {
-            if (availableWorkplaces.length > 0 && !modalWorkplaceId) {
-              setModalWorkplaceId(availableWorkplaces[0].id);
-            }
-            setIsModalOpen(true);
-          }}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider shadow-lg hover:shadow-gold-metallic/20 transition-all self-start md:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          Log New Expense
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            onClick={() => {
+              if (availableWorkplaces.length > 0 && !expenseWorkplaceId) {
+                setExpenseWorkplaceId(availableWorkplaces[0].id);
+              }
+              setIsExpenseModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider shadow-lg hover:shadow-gold-metallic/20 transition-all"
+          >
+            <Plus className="w-4 h-4" />
+            Add Expense
+          </button>
+        </div>
       </div>
 
       {/* FILTER TOOLBAR */}
@@ -240,35 +212,26 @@ export default function ExpenditureSpreadPage() {
             <input
               type="date"
               value={startDate}
-              onChange={(e) => {
-                setStartDate(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="px-3 py-1.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/50 text-xs font-medium focus:outline-none focus:border-gold-polished transition-all"
+              onChange={(e) => setStartDate(e.target.value)}
+              className="px-3 py-1.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/50 text-xs font-medium focus:outline-none focus:border-gold-polished"
             />
             <span className="text-xs text-slate-blue dark:text-platinum">to</span>
             <input
               type="date"
               value={endDate}
-              onChange={(e) => {
-                setEndDate(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="px-3 py-1.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/50 text-xs font-medium focus:outline-none focus:border-gold-polished transition-all"
+              onChange={(e) => setEndDate(e.target.value)}
+              className="px-3 py-1.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/50 text-xs font-medium focus:outline-none focus:border-gold-polished"
             />
           </div>
 
-          {/* Workplace Filter: Only visible if multiple facilities exist */}
+          {/* Workplace Filter: Only visible if user has multiple workplaces */}
           {availableWorkplaces.length > 1 && (
             <select
               value={selectedWorkplaceId}
-              onChange={(e) => {
-                setSelectedWorkplaceId(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="px-3 py-1.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/50 text-xs font-medium focus:outline-none focus:border-gold-polished transition-all"
+              onChange={(e) => setSelectedWorkplaceId(e.target.value)}
+              className="px-3 py-1.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/50 text-xs font-medium focus:outline-none focus:border-gold-polished"
             >
-              <option value="">All Permitted Facilities</option>
+              <option value="">All Permitted Workplaces</option>
               {availableWorkplaces.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.address}
@@ -276,19 +239,6 @@ export default function ExpenditureSpreadPage() {
               ))}
             </select>
           )}
-
-          <select
-            value={limit}
-            onChange={(e) => {
-              setLimit(Number(e.target.value));
-              setCurrentPage(1);
-            }}
-            className="px-3 py-1.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/50 text-xs font-medium focus:outline-none focus:border-gold-polished transition-all"
-          >
-            <option value={10}>10 per page</option>
-            <option value={20}>20 per page</option>
-            <option value={50}>50 per page</option>
-          </select>
 
           {(startDate || endDate || selectedWorkplaceId) && (
             <button
@@ -301,10 +251,10 @@ export default function ExpenditureSpreadPage() {
         </div>
 
         <button
-          onClick={fetchTransactions}
+          onClick={fetchDashboardData}
           disabled={loading}
           className="p-2 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark hover:opacity-90 transition-opacity disabled:opacity-50"
-          title="Refresh Ledger"
+          title="Refresh Data"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
         </button>
@@ -318,134 +268,240 @@ export default function ExpenditureSpreadPage() {
         </div>
       )}
 
-      {/* TRANSACTIONS TABLE */}
-      <div className="liquid-glass-light dark:liquid-glass-dark rounded-3xl border border-navy-deep/10 dark:border-gold-metallic/15 overflow-hidden shadow-xl">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-navy-deep/10 dark:border-white/10 bg-white/30 dark:bg-navy-deep/30 text-xs font-bold uppercase tracking-wider text-slate-blue dark:text-platinum">
-                <th className="py-4 px-6">Flow Type</th>
-                <th className="py-4 px-6">Entity / Description</th>
-                <th className="py-4 px-6">Transaction Ref</th>
-                <th className="py-4 px-6">Date</th>
-                <th className="py-4 px-6 text-right">Amount</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-navy-deep/5 dark:divide-white/5 text-sm">
-              {loading ? (
-                <TableSkeleton rows={limit > 10 ? 10 : limit} />
-              ) : transactions.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-blue dark:text-platinum opacity-70">
-                    No financial transactions found for the selected timeframe.
-                  </td>
-                </tr>
-              ) : (
-                transactions.map((tx) => {
-                  const isInflow = tx.type === "inflow" || tx.type === "payment";
-                  return (
-                    <tr
-                      key={`${tx.type}-${tx.id}`}
-                      className="hover:bg-white/40 dark:hover:bg-navy-deep/40 transition-colors"
-                    >
-                      <td className="py-4 px-6">
-                        {isInflow ? (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                            <TrendingUp className="w-3.5 h-3.5" />
-                            Revenue Inflow
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-                            <TrendingDown className="w-3.5 h-3.5" />
-                            Expense Outflow
-                          </span>
-                        )}
-                      </td>
+      {/* DASHBOARD CONTENT */}
+      {loading ? (
+        <DashboardSkeleton />
+      ) : data ? (
+        <motion.div
+          initial={{ opacity: 0, y: 15 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4 }}
+          className="space-y-8"
+        >
+          {/* PRIMARY STATS CARDS */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <MetricCard
+              title="Total Customers"
+              value={data.totalCustomers.toLocaleString()}
+              subtitle="Unique ordering accounts"
+              icon={<Users className="w-6 h-6 text-gold-polished dark:text-gold-metallic" />}
+            />
 
-                      <td className="py-4 px-6 font-medium">
-                        {isInflow ? (
-                          <div className="flex items-center gap-2">
-                            <User className="w-4 h-4 text-slate-blue dark:text-platinum opacity-60" />
-                            <span>{tx.userName || "Customer Order"}</span>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-2">
-                            <Tag className="w-4 h-4 text-gold-polished dark:text-gold-metallic" />
-                            <span className="capitalize">{tx.userName || tx.category || "Expense"}</span>
-                            {tx.userId && (
-                              <span className="text-xs text-slate-blue/60 dark:text-platinum/60">
-                                (By: {tx.userId})
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </td>
+            <MetricCard
+              title="Total Orders"
+              value={data.totalOrders.toLocaleString()}
+              subtitle="Cumulative order count"
+              icon={<ShoppingBag className="w-6 h-6 text-gold-polished dark:text-gold-metallic" />}
+            />
 
-                      <td className="py-4 px-6 font-mono text-xs text-slate-blue dark:text-platinum opacity-80">
-                        {tx.id}
-                      </td>
-
-                      <td className="py-4 px-6 text-xs text-slate-blue dark:text-platinum">
-                        <div className="flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 opacity-60" />
-                          {formatDate(tx.date)}
-                        </div>
-                      </td>
-
-                      <td className="py-4 px-6 text-right font-black text-base">
-                        <span
-                          className={
-                            isInflow
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-rose-600 dark:text-rose-400"
-                          }
-                        >
-                          {isInflow ? "+" : "-"}
-                          {formatCurrency(Number(tx.amount), tx.currencyCode)}
-                        </span>
-                      </td>
-                    </tr>
-                  );
+            <MetricCard
+              title="Delivered Orders"
+              value={data.orderPipeline.delivered.count.toLocaleString()}
+              subtitle="Successfully fulfilled"
+              icon={<PackageCheck className="w-6 h-6 text-emerald-500" />}
+              highlight="emerald"
+              onClick={() =>
+                setInspectModal({
+                  title: "Delivered Orders",
+                  orderIds: data.orderPipeline.delivered.orderIds,
                 })
-              )}
-            </tbody>
-          </table>
-        </div>
+              }
+            />
 
-        {/* PAGINATION */}
-        {!loading && pagination.totalPages > 0 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 border-t border-navy-deep/10 dark:border-white/10 bg-white/20 dark:bg-navy-deep/20 text-xs text-slate-blue dark:text-platinum">
-            <div>
-              Showing <span className="font-bold">{transactions.length}</span> of{" "}
-              <span className="font-bold">{pagination.totalCount}</span> records
-            </div>
+            <MetricCard
+              title="Canceled Orders"
+              value={data.financials.canceledTotalZero.toLocaleString()}
+              subtitle="Tracked as 0 income"
+              icon={<XCircle className="w-6 h-6 text-rose-500" />}
+              highlight="rose"
+              onClick={() =>
+                setInspectModal({
+                  title: "Canceled Orders",
+                  orderIds: data.orderPipeline.canceled.orderIds,
+                })
+              }
+            />
+          </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
-                disabled={currentPage === 1 || loading}
-                className="p-2 rounded-xl border border-navy-deep/10 dark:border-white/10 hover:border-gold-polished disabled:opacity-40 transition-all"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="px-3 py-1 font-bold">
-                {pagination.page} / {pagination.totalPages}
-              </span>
-              <button
-                onClick={() => setCurrentPage((prev) => Math.min(prev + 1, pagination.totalPages))}
-                disabled={currentPage >= pagination.totalPages || loading}
-                className="p-2 rounded-xl border border-navy-deep/10 dark:border-white/10 hover:border-gold-polished disabled:opacity-40 transition-all"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
+          {/* FINANCIAL FLOW OVERVIEW */}
+          <div className="liquid-glass-light dark:liquid-glass-dark p-6 sm:p-8 rounded-3xl border border-navy-deep/10 dark:border-gold-metallic/15 space-y-6">
+            <h2 className="text-xl font-bold tracking-tight">Financial Flow & Net Profitability</h2>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Inflow */}
+              <div className="p-5 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 space-y-2">
+                <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-xs uppercase tracking-wider">
+                  <TrendingUp className="w-4 h-4" /> Inflow (Paid & In-Flight Revenue)
+                </div>
+                {Object.keys(data.financials.revenueByCurrency).length === 0 ? (
+                  <p className="text-sm opacity-50 py-2">0.00</p>
+                ) : (
+                  Object.entries(data.financials.revenueByCurrency).map(([curr, amt]) => (
+                    <p key={curr} className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                      {formatCurrency(amt, curr)}
+                    </p>
+                  ))
+                )}
+              </div>
+
+              {/* Outflow */}
+              <div className="p-5 rounded-2xl bg-rose-500/5 border border-rose-500/20 space-y-2">
+                <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400 font-bold text-xs uppercase tracking-wider">
+                  <TrendingDown className="w-4 h-4" /> Outflow (Operational Expenses)
+                </div>
+                {Object.keys(data.financials.expenseByCurrency).length === 0 ? (
+                  <p className="text-sm opacity-50 py-2">0.00</p>
+                ) : (
+                  Object.entries(data.financials.expenseByCurrency).map(([curr, amt]) => (
+                    <p key={curr} className="text-2xl font-black text-rose-600 dark:text-rose-400">
+                      {formatCurrency(amt, curr)}
+                    </p>
+                  ))
+                )}
+              </div>
+
+              {/* Net Balance */}
+              <div className="p-5 rounded-2xl bg-gold-polished/5 border border-gold-polished/20 space-y-2">
+                <div className="flex items-center gap-2 text-gold-polished dark:text-gold-metallic font-bold text-xs uppercase tracking-wider">
+                  <DollarSign className="w-4 h-4" /> Net Operational Balance
+                </div>
+                {Object.keys(data.financials.netByCurrency).length === 0 ? (
+                  <p className="text-sm opacity-50 py-2">0.00</p>
+                ) : (
+                  Object.entries(data.financials.netByCurrency).map(([curr, net]) => (
+                    <p key={curr} className={`text-2xl font-black ${net >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                      {formatCurrency(net, curr)}
+                    </p>
+                  ))
+                )}
+              </div>
             </div>
           </div>
-        )}
-      </div>
 
-      {/* MODAL: ADD EXPENSE */}
+          {/* PIPELINE BOTTLENECKS & STAGES DIAGNOSTICS */}
+          <div className="liquid-glass-light dark:liquid-glass-dark p-6 sm:p-8 rounded-3xl border border-navy-deep/10 dark:border-gold-metallic/15 space-y-6">
+            <h2 className="text-xl font-bold tracking-tight">Order Lifecycle & Diagnostics</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+              {/* Stuck at Paid */}
+              <div
+                onClick={() =>
+                  setInspectModal({
+                    title: "Orders Stuck at Paid (Unstarted)",
+                    orderIds: data.orderPipeline.stuckAtPaid.orderIds,
+                  })
+                }
+                className="p-5 rounded-2xl bg-white/40 dark:bg-navy-deep/40 border border-navy-deep/5 dark:border-white/5 space-y-2 cursor-pointer hover:border-gold-polished transition-all"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-slate-blue dark:text-platinum font-semibold uppercase tracking-wider">
+                    Paid (Pending Start)
+                  </span>
+                  <CreditCard className="w-4 h-4 text-blue-500" />
+                </div>
+                <p className="text-2xl font-black">{data.orderPipeline.stuckAtPaid.count}</p>
+                <p className="text-xs text-slate-blue/80 dark:text-platinum/80">
+                  Payment confirmed; laundry not yet processing.
+                </p>
+              </div>
+
+              {/* Processing */}
+              <div
+                onClick={() =>
+                  setInspectModal({
+                    title: "Orders Actively In Processing",
+                    orderIds: data.orderPipeline.processing.orderIds,
+                  })
+                }
+                className="p-5 rounded-2xl bg-white/40 dark:bg-navy-deep/40 border border-navy-deep/5 dark:border-white/5 space-y-2 cursor-pointer hover:border-gold-polished transition-all"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-slate-blue dark:text-platinum font-semibold uppercase tracking-wider">
+                    In Processing
+                  </span>
+                  <Clock className="w-4 h-4 text-amber-500" />
+                </div>
+                <p className="text-2xl font-black text-amber-600 dark:text-amber-400">
+                  {data.orderPipeline.processing.count}
+                </p>
+                <p className="text-xs text-slate-blue/80 dark:text-platinum/80">
+                  Washing, drying, or pressing actively underway.
+                </p>
+              </div>
+
+              {/* Processed */}
+              <div
+                onClick={() =>
+                  setInspectModal({
+                    title: "Orders Processed & Awaiting Dispatch",
+                    orderIds: data.orderPipeline.processed.orderIds,
+                  })
+                }
+                className="p-5 rounded-2xl bg-white/40 dark:bg-navy-deep/40 border border-navy-deep/5 dark:border-white/5 space-y-2 cursor-pointer hover:border-gold-polished transition-all"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-slate-blue dark:text-platinum font-semibold uppercase tracking-wider">
+                    Processed (Awaiting Dispatch)
+                  </span>
+                  <PackageCheck className="w-4 h-4 text-emerald-500" />
+                </div>
+                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                  {data.orderPipeline.processed.count}
+                </p>
+                <p className="text-xs text-slate-blue/80 dark:text-platinum/80">
+                  Ready for customer return or facility pickup.
+                </p>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      ) : null}
+
+      {/* INSPECT ORDER IDS MODAL */}
       <AnimatePresence>
-        {isModalOpen && (
+        {inspectModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-md liquid-glass-light dark:liquid-glass-dark rounded-3xl border border-navy-deep/10 dark:border-white/10 p-6 shadow-2xl relative"
+            >
+              <div className="flex items-center justify-between pb-4 border-b border-navy-deep/5 dark:border-white/5">
+                <h3 className="text-sm font-bold uppercase">{inspectModal.title}</h3>
+                <button
+                  onClick={() => setInspectModal(null)}
+                  className="p-1 rounded-full hover:bg-navy-deep/5 dark:hover:bg-white/5"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="max-h-60 overflow-y-auto space-y-2 py-4">
+                {inspectModal.orderIds.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-6">No order IDs in this category.</p>
+                ) : (
+                  inspectModal.orderIds.map((id) => (
+                    <div
+                      key={id}
+                      className="p-2.5 rounded-xl bg-white/40 dark:bg-navy-deep/40 text-xs font-mono font-bold flex items-center justify-between"
+                    >
+                      <span>#{id}</span>
+                      <a
+                        href={`/admin/orders/${id}`}
+                        className="text-[10px] text-gold-polished hover:underline uppercase"
+                      >
+                        Inspect
+                      </a>
+                    </div>
+                  ))
+                )}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* QUICK LOG EXPENSE MODAL */}
+      <AnimatePresence>
+        {isExpenseModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
@@ -458,28 +514,27 @@ export default function ExpenditureSpreadPage() {
                   <DollarSign className="w-5 h-5 text-gold-polished" /> Log Workplace Expense
                 </h3>
                 <button
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={() => setIsExpenseModalOpen(false)}
                   className="p-1.5 rounded-full hover:bg-navy-deep/5 dark:hover:bg-white/5"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {modalError && (
+              {expenseError && (
                 <div className="mt-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold">
-                  {modalError}
+                  {expenseError}
                 </div>
               )}
 
-              <form onSubmit={handleAddExpense} className="space-y-4 mt-4">
-                {/* Select Workplace Facility */}
+              <form onSubmit={handleCreateExpense} className="space-y-4 mt-4">
                 <div>
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
-                    Facility Workplace
+                    Workplace Facility
                   </label>
                   <select
-                    value={modalWorkplaceId}
-                    onChange={(e) => setModalWorkplaceId(e.target.value)}
+                    value={expenseWorkplaceId}
+                    onChange={(e) => setExpenseWorkplaceId(e.target.value)}
                     required
                     className="w-full p-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/50 text-xs font-semibold focus:outline-none focus:border-gold-polished"
                   >
@@ -492,7 +547,6 @@ export default function ExpenditureSpreadPage() {
                   </select>
                 </div>
 
-                {/* Amount & Currency */}
                 <div className="grid grid-cols-3 gap-3">
                   <div className="col-span-2">
                     <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
@@ -503,8 +557,8 @@ export default function ExpenditureSpreadPage() {
                       step="0.01"
                       min="0.01"
                       placeholder="0.00"
-                      value={modalAmount}
-                      onChange={(e) => setModalAmount(e.target.value)}
+                      value={expenseAmount}
+                      onChange={(e) => setExpenseAmount(e.target.value)}
                       required
                       className="w-full p-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/50 text-xs font-semibold focus:outline-none focus:border-gold-polished"
                     />
@@ -514,8 +568,8 @@ export default function ExpenditureSpreadPage() {
                       Currency
                     </label>
                     <select
-                      value={modalCurrency}
-                      onChange={(e) => setModalCurrency(e.target.value)}
+                      value={expenseCurrency}
+                      onChange={(e) => setExpenseCurrency(e.target.value)}
                       className="w-full p-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/50 text-xs font-semibold focus:outline-none focus:border-gold-polished"
                     >
                       <option value="NGN">NGN</option>
@@ -526,16 +580,15 @@ export default function ExpenditureSpreadPage() {
                   </div>
                 </div>
 
-                {/* Category */}
                 <div>
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
-                    Expense Category / Reason
+                    Reason / Category
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g., Detergent restock, Generator fuel, Iron repair"
-                    value={modalCategory}
-                    onChange={(e) => setModalCategory(e.target.value)}
+                    placeholder="e.g., Detergent restock, Generator diesel"
+                    value={expenseCategory}
+                    onChange={(e) => setExpenseCategory(e.target.value)}
                     required
                     className="w-full p-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/50 text-xs font-semibold focus:outline-none focus:border-gold-polished"
                   />
@@ -544,17 +597,17 @@ export default function ExpenditureSpreadPage() {
                 <div className="pt-2 flex justify-end gap-3">
                   <button
                     type="button"
-                    onClick={() => setIsModalOpen(false)}
+                    onClick={() => setIsExpenseModalOpen(false)}
                     className="px-4 py-2 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-bold uppercase"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    disabled={modalLoading}
+                    disabled={expenseLoading}
                     className="px-5 py-2 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase disabled:opacity-50 flex items-center gap-2"
                   >
-                    {modalLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : "Save Expense"}
+                    {expenseLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : "Save Expense"}
                   </button>
                 </div>
               </form>
@@ -566,18 +619,65 @@ export default function ExpenditureSpreadPage() {
   );
 }
 
-function TableSkeleton({ rows }: { rows: number }) {
+function MetricCard({
+  title,
+  value,
+  subtitle,
+  icon,
+  highlight,
+  onClick,
+}: {
+  title: string;
+  value: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  highlight?: "emerald" | "amber" | "rose";
+  onClick?: () => void;
+}) {
   return (
-    <>
-      {[...Array(rows)].map((_, i) => (
-        <tr key={i} className="animate-pulse">
-          <td className="py-4 px-6"><div className="h-6 w-28 bg-slate-200 dark:bg-navy-deep/50 rounded-full" /></td>
-          <td className="py-4 px-6"><div className="h-4 w-36 bg-slate-200 dark:bg-navy-deep/50 rounded-md" /></td>
-          <td className="py-4 px-6"><div className="h-4 w-24 bg-slate-200 dark:bg-navy-deep/50 rounded-md" /></td>
-          <td className="py-4 px-6"><div className="h-4 w-28 bg-slate-200 dark:bg-navy-deep/50 rounded-md" /></td>
-          <td className="py-4 px-6 text-right"><div className="h-5 w-20 bg-slate-200 dark:bg-navy-deep/50 rounded-md ml-auto" /></td>
-        </tr>
-      ))}
-    </>
+    <div
+      onClick={onClick}
+      className={`liquid-glass-light dark:liquid-glass-dark p-6 rounded-2xl border border-navy-deep/10 dark:border-gold-metallic/15 hover:border-gold-polished/40 transition-all duration-300 flex flex-col justify-between space-y-4 ${
+        onClick ? "cursor-pointer" : ""
+      }`}
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-bold uppercase tracking-wider text-slate-blue dark:text-platinum">
+          {title}
+        </span>
+        <div className="p-2.5 rounded-xl bg-gold-polished/10 dark:bg-gold-metallic/10">
+          {icon}
+        </div>
+      </div>
+      <div>
+        <div
+          className={`text-3xl font-black ${
+            highlight === "emerald"
+              ? "text-emerald-600 dark:text-emerald-400"
+              : highlight === "amber"
+              ? "text-amber-600 dark:text-amber-400"
+              : highlight === "rose"
+              ? "text-rose-600 dark:text-rose-400"
+              : ""
+          }`}
+        >
+          {value}
+        </div>
+        <p className="text-xs text-slate-blue/80 dark:text-platinum/80 mt-1">{subtitle}</p>
+      </div>
+    </div>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-8 animate-pulse">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        {[...Array(4)].map((_, i) => (
+          <div key={i} className="h-32 rounded-2xl bg-slate-200 dark:bg-navy-deep/40" />
+        ))}
+      </div>
+      <div className="h-60 rounded-3xl bg-slate-200 dark:bg-navy-deep/40" />
+    </div>
   );
 }
