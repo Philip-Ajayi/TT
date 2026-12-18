@@ -6,8 +6,33 @@ import Link from "next/link";
 import Image from "next/image";
 import { useSession, signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
-import { X, LayoutDashboard, Package, MapPin, Shirt, PenTool, Coins, Truck, Clock, Tag, Shield, DollarSign, User, LogOut } from "lucide-react";
+import {
+  X,
+  LayoutDashboard,
+  Package,
+  MapPin,
+  Shirt,
+  PenTool,
+  Coins,
+  Truck,
+  Clock,
+  Tag,
+  Shield,
+  DollarSign,
+  User,
+  LogOut,
+  LucideIcon
+} from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { hasRequiredScopes, AdminScope } from "@/lib/scopes";
+
+interface NavLinkItem {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  superadminOnly?: boolean;
+  requiredScopes?: AdminScope[];
+}
 
 interface SidebarProps {
   isOpen: boolean;
@@ -16,28 +41,92 @@ interface SidebarProps {
 
 export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
   const { data: session } = useSession();
-  const userRole = (session?.user as any)?.role; // 'admin' | 'superadmin'
-  const isSuperAdmin = userRole === "superadmin";
+  const user = session?.user as any;
+  const userRole: string = user?.role || "customer";
+  const userScopes: string[] = user?.scopes || [];
   const pathname = usePathname();
 
-  // Base links visible to all admins
-  const baseLinks = [
+  // 1. Dashboard & Core links
+  const baseLinks: NavLinkItem[] = [
     { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
-    { label: "Orders", href: "/admin/orders", icon: Package },
+    {
+      label: "Orders",
+      href: "/admin/orders",
+      icon: Package,
+      requiredScopes: ["orders:read"],
+    },
   ];
 
-  // Superadmin-only management links (grouped)
-  const managementLinks = [
-    { label: "Address Management", href: "/admin/address", icon: MapPin },
-    { label: "Create Cloth", href: "/admin/cloth/new", icon: PenTool },
-    { label: "Cloth Management", href: "/admin/cloth/edit", icon: Shirt },
-    { label: "Currency Management", href: "/admin/currency", icon: Coins },
-    { label: "Delivery Rules", href: "/admin/delivery", icon: Truck },
-    { label: "Processing Time", href: "/admin/processing", icon: Clock },
-    { label: "Discount Management", href: "/admin/discount", icon: Tag },
-    { label: "Admin Management", href: "/admin/management", icon: Shield },
-    { label: "Financials", href: "/admin/expenditure", icon: DollarSign },
+  // 2. Management links with scope mapping
+  const managementLinks: NavLinkItem[] = [
+    {
+      label: "Address Management",
+      href: "/admin/address",
+      icon: MapPin,
+      superadminOnly: true, // Only superadmin can manage facility addresses
+    },
+    {
+      label: "Create Cloth",
+      href: "/admin/cloth/new",
+      icon: PenTool,
+      requiredScopes: ["catalog:manage"],
+    },
+    {
+      label: "Cloth Management",
+      href: "/admin/cloth/edit",
+      icon: Shirt,
+      requiredScopes: ["catalog:manage"],
+    },
+    {
+      label: "Currency Management",
+      href: "/admin/currency",
+      icon: Coins,
+      requiredScopes: ["pricing:manage"],
+    },
+    {
+      label: "Delivery Rules",
+      href: "/admin/delivery",
+      icon: Truck,
+      requiredScopes: ["pricing:manage"],
+    },
+    {
+      label: "Processing Time",
+      href: "/admin/processing",
+      icon: Clock,
+      requiredScopes: ["pricing:manage"],
+    },
+    {
+      label: "Discount Management",
+      href: "/admin/discount",
+      icon: Tag,
+      requiredScopes: ["pricing:manage"],
+    },
+    {
+      label: "Admin Management",
+      href: "/admin/management",
+      icon: Shield,
+      superadminOnly: true, // Assigning roles & scopes is superadmin only
+    },
+    {
+      label: "Financials",
+      href: "/admin/expenditure",
+      icon: DollarSign,
+      requiredScopes: ["analytics:read"],
+    },
   ];
+
+  // Filter helper: Superadmins see everything; Admins only see links they have scopes for
+  const isLinkVisible = (item: NavLinkItem) => {
+    if (userRole === "superadmin") return true;
+    if (userRole !== "admin") return false;
+    if (item.superadminOnly) return false;
+    if (!item.requiredScopes || item.requiredScopes.length === 0) return true;
+
+    return hasRequiredScopes(userRole, userScopes, item.requiredScopes, false);
+  };
+
+  const visibleBaseLinks = baseLinks.filter(isLinkVisible);
+  const visibleManagementLinks = managementLinks.filter(isLinkVisible);
 
   const isActive = (href: string) => {
     if (href === "/admin") return pathname === "/admin";
@@ -63,7 +152,6 @@ export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
             />
           </div>
         </Link>
-        {/* Close button (mobile) */}
         <button
           onClick={onClose}
           className="lg:hidden p-1 rounded-lg text-slate-blue dark:text-platinum hover:bg-navy-deep/5 dark:hover:bg-white/5"
@@ -74,9 +162,9 @@ export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
 
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto px-4 py-6 space-y-6">
-        {/* Base links */}
+        {/* Core links */}
         <ul className="space-y-1">
-          {baseLinks.map((link) => {
+          {visibleBaseLinks.map((link) => {
             const Icon = link.icon;
             const active = isActive(link.href);
             return (
@@ -98,14 +186,14 @@ export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
           })}
         </ul>
 
-        {/* Management section – superadmin only */}
-        {isSuperAdmin && (
+        {/* Management section (shown only if there is at least one accessible item) */}
+        {visibleManagementLinks.length > 0 && (
           <div>
             <p className="px-4 text-xs font-bold uppercase tracking-wider text-navy-deep/40 dark:text-white/40 mb-2">
               Management
             </p>
             <ul className="space-y-1">
-              {managementLinks.map((link) => {
+              {visibleManagementLinks.map((link) => {
                 const Icon = link.icon;
                 const active = isActive(link.href);
                 return (
@@ -153,16 +241,13 @@ export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
 
   return (
     <>
-      {/* Desktop sidebar (always visible, fixed) */}
       <aside className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-72 lg:flex-col z-40">
         {sidebarContent}
       </aside>
 
-      {/* Mobile overlay */}
       <AnimatePresence>
         {isOpen && (
           <>
-            {/* Backdrop */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 0.5 }}
@@ -170,8 +255,6 @@ export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
               onClick={onClose}
               className="fixed inset-0 z-30 bg-black/50 lg:hidden"
             />
-
-            {/* Sidebar panel */}
             <motion.aside
               initial={{ x: "-100%" }}
               animate={{ x: 0 }}

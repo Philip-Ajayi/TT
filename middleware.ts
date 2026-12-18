@@ -2,99 +2,110 @@
 import NextAuth from 'next-auth';
 import { NextResponse } from 'next/server';
 import { authConfig } from '@/lib/auth.config';
+import { AdminScope } from '@/lib/scopes';
 
 const { auth } = NextAuth(authConfig);
 
+// Map admin subroutes to their required scope
+const ROUTE_SCOPES: Record<string, AdminScope> = {
+  '/admin/orders': 'orders:read',
+  '/admin/cloth': 'catalog:manage',
+  '/admin/currency': 'pricing:manage',
+  '/admin/delivery': 'pricing:manage',
+  '/admin/processing': 'pricing:manage',
+  '/admin/discount': 'pricing:manage',
+  '/admin/expenditure': 'analytics:read',
+};
+
+// Routes that only superadmins may access
+const SUPERADMIN_ONLY_PREFIXES = [
+  '/admin/address',
+  '/admin/management',
+];
+
 export default auth((req) => {
   const { nextUrl } = req;
-  const isAuthenticated = !!req.auth;
-  const userRole = (req.auth?.user as any)?.role;
-
   const currentPath = nextUrl.pathname;
+  const user = req.auth?.user as any;
+  const isAuthenticated = !!req.auth;
+  const userRole: string = user?.role || 'customer';
+  const isAdminApproved: boolean = user?.adminApproved ?? false;
+  const userScopes: string[] = user?.scopes || [];
 
-  // --- PUBLIC ROUTES (no authentication required) ---
-  const publicRoutes = [
-    '/',
-    '/contact',
-    '/login',
-    '/signup',
-    '/admin/login',
-    '/admin/signup',
-  ];
-  if (publicRoutes.includes(currentPath)) {
-    return NextResponse.next();
-  }
-
-  // --- ROUTE CATEGORIES ---
-
-  // Admin routes accessible to both admin & superadmin
-  const isAdminBothRoute =
-    currentPath === '/admin' ||
-    currentPath.startsWith('/admin/profile') ||
-    currentPath.startsWith('/admin/orders');
-
-  // All other /admin/* routes → superadmin only
-  const isSuperAdminOnlyRoute =
-    currentPath.startsWith('/admin') && !isAdminBothRoute;
-
-  // Customer-facing routes (any authenticated user)
+  const isAdminRoute = currentPath.startsWith('/admin');
   const isCustomerProtectedRoute =
     currentPath.startsWith('/orders') ||
     currentPath.startsWith('/service') ||
     currentPath.startsWith('/profile');
 
-  // --- AUTHENTICATION CHECK ---
+  // 1. Unauthenticated users handling
   if (!isAuthenticated) {
-    // Admin protected routes → redirect to admin login
-    if (isAdminBothRoute || isSuperAdminOnlyRoute) {
-      return NextResponse.redirect(new URL('/admin/login', nextUrl));
+    if (isAdminRoute) {
+      const loginUrl = new URL('/admin/login', nextUrl);
+      loginUrl.searchParams.set('callbackUrl', currentPath);
+      return NextResponse.redirect(loginUrl);
     }
-    // Customer protected routes → redirect to customer login
     if (isCustomerProtectedRoute) {
-      return NextResponse.redirect(new URL('/login', nextUrl));
-    }
-    // All other routes (should not hit, but just in case) → allow
-    return NextResponse.next();
-  }
-
-  // --- AUTHORIZATION CHECKS ---
-
-  // 1. Superadmin‑only routes
-  if (isSuperAdminOnlyRoute) {
-    if (userRole !== 'superadmin') {
-      return NextResponse.redirect(new URL('/unauthorized', nextUrl));
+      const loginUrl = new URL('/login', nextUrl);
+      loginUrl.searchParams.set('callbackUrl', currentPath);
+      return NextResponse.redirect(loginUrl);
     }
     return NextResponse.next();
   }
 
-  // 2. Admin‑both routes (dashboard, profile, orders)
-  if (isAdminBothRoute) {
+  // 2. Admin area protection
+  if (isAdminRoute) {
+    // Customers cannot access admin routes
     if (userRole !== 'admin' && userRole !== 'superadmin') {
       return NextResponse.redirect(new URL('/unauthorized', nextUrl));
     }
-    // Optional: also check adminApproved for regular admins
-    // if (userRole === 'admin' && !(req.auth?.user as any)?.adminApproved) { ... }
+
+    // Superadmin has unrestricted access to all admin routes
+    if (userRole === 'superadmin') {
+      return NextResponse.next();
+    }
+
+    // For regular admins: check approval first
+    if (!isAdminApproved) {
+      return NextResponse.redirect(new URL('/unauthorized', nextUrl));
+    }
+
+    // Check superadmin-only routes
+    const isSuperAdminOnly = SUPERADMIN_ONLY_PREFIXES.some((prefix) =>
+      currentPath.startsWith(prefix)
+    );
+    if (isSuperAdminOnly) {
+      return NextResponse.redirect(new URL('/unauthorized', nextUrl));
+    }
+
+    // Allow core admin profile and dashboard
+    if (currentPath === '/admin' || currentPath.startsWith('/admin/profile')) {
+      return NextResponse.next();
+    }
+
+    // Check scope requirements for specific route
+    for (const [routePrefix, requiredScope] of Object.entries(ROUTE_SCOPES)) {
+      if (currentPath.startsWith(routePrefix)) {
+        if (!userScopes.includes(requiredScope)) {
+          return NextResponse.redirect(new URL('/unauthorized', nextUrl));
+        }
+        break;
+      }
+    }
+
     return NextResponse.next();
   }
 
-  // 3. Customer routes – already authenticated, allow all roles
+  // 3. Customer protected routes (accessible to any authenticated role)
   if (isCustomerProtectedRoute) {
     return NextResponse.next();
   }
 
-  // Fallthrough (public pages like /, /auth/signin, etc.)
   return NextResponse.next();
 });
 
 export const config = {
   matcher: [
-    /*
-     * Match all request paths except for the ones starting with:
-     * - api (API routes)
-     * - _next/static (static files)
-     * - _next/image (image optimization files)
-     * - favicon.ico (favicon file)
-     */
     '/((?!api|_next/static|_next/image|favicon.ico|.*\\.png$).*)',
   ],
 };

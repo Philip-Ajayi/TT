@@ -1,10 +1,9 @@
-//components/admin/edit.tsx
-
+// components/admin/edit.tsx
 'use client';
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Plus, Trash2, ChevronRight } from 'lucide-react';
+import { X, Plus, Trash2, ChevronRight, AlertCircle } from 'lucide-react';
 import { calculateMilesDistance } from '@/lib/utils/geo';
 import { determineSubOrderPrice, determineDeliveryFee, applyDiscountRule } from '@/lib/utils/order-helpers';
 
@@ -93,6 +92,7 @@ interface DeliveryGroupEdit {
 }
 
 interface OrderEditState {
+  status: string;
   currencyCode: string;
   discountRuleCode: string | null;
   discountAmount: number;
@@ -112,7 +112,6 @@ interface EditModalProps {
 }
 
 export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModalProps) {
-  // ── DATA FROM API ────────────────────────────────────────────
   const [clothList, setClothList] = useState<ClothListItem[]>([]);
   const [processingRules, setProcessingRules] = useState<ProcessingRule[]>([]);
   const [discountRules, setDiscountRules] = useState<DiscountRule[]>([]);
@@ -126,7 +125,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
   const [deliverySetup1, setDeliverySetup1] = useState<DeliverySetup1[]>([]);
   const [deliverySetup2, setDeliverySetup2] = useState<DeliverySetup2[]>([]);
 
-  // ── EDIT STATE ───────────────────────────────────────────────
   const [order, setOrder] = useState<OrderEditState | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -134,7 +132,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
 
   const [discountMode, setDiscountMode] = useState<'code' | 'amount'>('code');
 
-  // ── CASCADING MENU STATE ─────────────────────────────────────
+  // Cascading Menu State
   const [addMenuGroupIdx, setAddMenuGroupIdx] = useState<number | null>(null);
   const [menuStage, setMenuStage] = useState(1);
   const [selectedCloth, setSelectedCloth] = useState<ClothListItem | null>(null);
@@ -143,7 +141,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
 
   const groupsEndRef = useRef<HTMLDivElement>(null);
 
-  // ── HELPER: Resolve Base Product Price from clothList ────────
   const getProductPricing = useCallback(
     (
       clothId?: string | null,
@@ -174,7 +171,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
     [clothList]
   );
 
-  // ── FETCH INITIAL DATA ───────────────────────────────────────
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
@@ -243,10 +239,14 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
         })),
       }));
 
+      const initialDiscountAmount = orderData.discountAmount || 0;
+      const initialDiscountCode = orderData.discountRuleCode || null;
+
       setOrder({
+        status: orderData.status || 'Initiated',
         currencyCode: orderData.currencyCode,
-        discountRuleCode: orderData.discountRuleCode || null,
-        discountAmount: orderData.discountAmount || 0,
+        discountRuleCode: initialDiscountCode,
+        discountAmount: initialDiscountAmount,
         discountRuleId: orderData.discountRuleId || null,
         deliveryGroups: groups,
         totalserviceamount: orderData.totalserviceamount,
@@ -256,8 +256,11 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
         netamount: orderData.netamount,
       });
 
-      if (orderData.discountRuleCode) setDiscountMode('code');
-      else setDiscountMode('amount');
+      if (initialDiscountCode) {
+        setDiscountMode('code');
+      } else {
+        setDiscountMode('amount');
+      }
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -269,7 +272,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
     fetchData();
   }, [fetchData]);
 
-  // ── RECALCULATION HELPERS ────────────────────────────────────
   const computeDeliveryFeeForGroup = useCallback(
     (mode: string, pickAddrId: string | null, returnAddrId: string | null, quantity: number): { pick: number; return: number } => {
       if (!companyAddress) return { pick: 0, return: 0 };
@@ -345,69 +347,45 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
       if (!order) return;
       const { newGroups: recalcGroups, totalService, totalPick, totalReturn, totalAmount } = recomputeAll(newGroups);
 
-      let discountAmount = order.discountAmount;
-      let discountRuleId = order.discountRuleId;
-      let discountRuleCode = order.discountRuleCode;
-
       const activeMode = discountInfo ? discountInfo.mode : discountMode;
+      let calculatedDiscountAmount = 0;
+      let calculatedRuleId: string | null = null;
+      let calculatedRuleCode: string | null = null;
 
-      if (discountInfo) {
-        if (discountInfo.mode === 'amount' && discountInfo.amount !== undefined) {
-          discountAmount = discountInfo.amount;
-          discountRuleId = null;
-          discountRuleCode = null;
-        } else if (discountInfo.mode === 'code') {
-          if (!discountInfo.code) {
-            // Cleared discount
-            discountAmount = 0;
-            discountRuleId = null;
-            discountRuleCode = null;
-          } else {
-            const rule = discountRules.find(r => r.code === discountInfo.code);
-            if (rule) {
-              const currMult = currencies.find(c => c.code === order.currencyCode)?.multiplier || 1;
-              const deduction = applyDiscountRule({
-                discountType: rule.type,
-                percentage: rule.percentage,
-                capInNgn: rule.capNaira,
-                currencyMultiplier: currMult,
-                currentServicesTotal: totalService,
-                currentPickDeliveryTotal: totalPick,
-                currentReturnDeliveryTotal: totalReturn,
-              });
-              discountAmount = deduction.servicesDiscount + deduction.pickDeliveryDiscount + deduction.returnDeliveryDiscount;
-              discountRuleId = rule.id;
-              discountRuleCode = rule.code;
-            }
+      if (activeMode === 'code') {
+        const targetCode = discountInfo && discountInfo.mode === 'code'
+          ? (discountInfo.code ?? '')
+          : (order.discountRuleCode ?? '');
+
+        if (targetCode) {
+          const rule = discountRules.find(r => r.code === targetCode);
+          if (rule) {
+            const currMult = currencies.find(c => c.code === order.currencyCode)?.multiplier || 1;
+            const deduction = applyDiscountRule({
+              discountType: rule.type,
+              percentage: rule.percentage,
+              capInNgn: rule.capNaira,
+              currencyMultiplier: currMult,
+              currentServicesTotal: totalService,
+              currentPickDeliveryTotal: totalPick,
+              currentReturnDeliveryTotal: totalReturn,
+            });
+            calculatedDiscountAmount = deduction.servicesDiscount + deduction.pickDeliveryDiscount + deduction.returnDeliveryDiscount;
+            calculatedRuleId = rule.id;
+            calculatedRuleCode = rule.code;
           }
         }
       } else {
-        if (activeMode === 'code') {
-          const ruleCode = order.discountRuleCode;
-          if (ruleCode) {
-            const rule = discountRules.find(r => r.code === ruleCode);
-            if (rule) {
-              const currMult = currencies.find(c => c.code === order.currencyCode)?.multiplier || 1;
-              const deduction = applyDiscountRule({
-                discountType: rule.type,
-                percentage: rule.percentage,
-                capInNgn: rule.capNaira,
-                currencyMultiplier: currMult,
-                currentServicesTotal: totalService,
-                currentPickDeliveryTotal: totalPick,
-                currentReturnDeliveryTotal: totalReturn,
-              });
-              discountAmount = deduction.servicesDiscount + deduction.pickDeliveryDiscount + deduction.returnDeliveryDiscount;
-              discountRuleId = rule.id;
-              discountRuleCode = rule.code;
-            }
-          } else {
-            discountAmount = 0;
-          }
-        }
+        const targetAmount = discountInfo && discountInfo.mode === 'amount' && discountInfo.amount !== undefined
+          ? discountInfo.amount
+          : order.discountAmount;
+
+        calculatedDiscountAmount = Math.min(Math.max(0, targetAmount || 0), totalAmount);
+        calculatedRuleId = null;
+        calculatedRuleCode = null;
       }
 
-      const netAmount = Math.max(0, totalAmount - discountAmount);
+      const netAmount = Math.max(0, totalAmount - calculatedDiscountAmount);
 
       setOrder(prev =>
         prev
@@ -418,9 +396,9 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
               totalpickdeliveryfee: totalPick,
               totalreturndeliveryfee: totalReturn,
               totalamount: totalAmount,
-              discountAmount,
-              discountRuleId,
-              discountRuleCode,
+              discountAmount: calculatedDiscountAmount,
+              discountRuleId: calculatedRuleId,
+              discountRuleCode: calculatedRuleCode,
               netamount: netAmount,
             }
           : null
@@ -429,7 +407,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
     [order, recomputeAll, discountRules, currencies, discountMode]
   );
 
-  // ── GROUP / SUBORDER HANDLERS ────────────────────────────────
   const handleGroupChange = (groupIdx: number, field: keyof DeliveryGroupEdit, value: any) => {
     if (!order) return;
 
@@ -442,7 +419,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
         const rule = processingRules.find(r => r.id === value);
         updatedGroup.processingRuleName = rule?.name || '';
 
-        // Recalculate all suborders in this group when Processing Rule changes!
         if (rule) {
           const currMult = currencies.find(c => c.code === order.currencyCode)?.multiplier || 1;
           updatedGroup.subOrders = updatedGroup.subOrders.map(so => {
@@ -486,7 +462,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
 
         const updatedSub: SubOrderEdit = { ...sub, [field]: value };
 
-        // When quantity changes, recalculate the price!
         if (field === 'quantity') {
           const newQty = Math.max(1, parseInt(value) || 1);
           updatedSub.quantity = newQty;
@@ -512,7 +487,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
               updatedSub.finalPrice = res.finalPrice;
             }
           } else if (sub.finalPrice !== null && sub.quantity > 0) {
-            // Proportional scaling for custom or special prices
             const unitPrice = sub.finalPrice / sub.quantity;
             updatedSub.finalPrice = Number((unitPrice * newQty).toFixed(2));
           }
@@ -580,7 +554,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
     }, 50);
   };
 
-  // ── ADD SUBORDER CASCADING LOGIC ────────────────────────────
   const openAddSubMenu = (groupIdx: number) => {
     setAddMenuGroupIdx(groupIdx);
     setMenuStage(1);
@@ -702,15 +675,13 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
     closeAddSubMenu();
   };
 
-  // ── DISCOUNT HANDLERS ────────────────────────────────────────
   const handleDiscountModeChange = (mode: 'code' | 'amount') => {
     setDiscountMode(mode);
     if (!order) return;
     if (mode === 'code') {
-      const currentCode = order.discountRuleCode || '';
-      updateOrderState(order.deliveryGroups, { mode: 'code', code: currentCode });
+      updateOrderState(order.deliveryGroups, { mode: 'code', code: '' });
     } else {
-      updateOrderState(order.deliveryGroups, { mode: 'amount', amount: order.discountAmount });
+      updateOrderState(order.deliveryGroups, { mode: 'amount', amount: order.discountAmount || 0 });
     }
   };
 
@@ -720,12 +691,12 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
   };
 
   const handleDiscountAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = parseFloat(e.target.value) || 0;
+    const val = parseFloat(e.target.value);
+    const numericVal = isNaN(val) ? 0 : val;
     if (!order) return;
-    updateOrderState(order.deliveryGroups, { mode: 'amount', amount: val });
+    updateOrderState(order.deliveryGroups, { mode: 'amount', amount: numericVal });
   };
 
-  // ── VALIDATION ───────────────────────────────────────────────
   const isValid = useMemo(() => {
     if (!order) return false;
     for (const group of order.deliveryGroups) {
@@ -739,16 +710,13 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
     return true;
   }, [order]);
 
-  // ── SUBMIT ───────────────────────────────────────────────────
   const handleSubmit = async () => {
     if (!order || !isValid) return;
     setSaving(true);
     setError(null);
     try {
-      const payload = {
+      const payload: any = {
         currencyCode: order.currencyCode,
-        discountRuleCode: discountMode === 'code' ? order.discountRuleCode : null,
-        discountAmount: order.discountAmount,
         deliveryGroups: order.deliveryGroups.map(dg => ({
           id: dg.id,
           deliveryMode: dg.deliveryMode,
@@ -769,6 +737,12 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
         })),
       };
 
+      if (discountMode === 'code') {
+        payload.discountRuleCode = order.discountRuleCode || null;
+      } else {
+        payload.discountAmount = order.discountAmount || 0;
+      }
+
       const res = await fetch(`/api/orders/${orderId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -788,15 +762,34 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
     }
   };
 
-  // ── FORMATTING ───────────────────────────────────────────────
-  const formatPrice = (val: number) => val.toFixed(2);
+  const formatPrice = (val: number) => (val || 0).toFixed(2);
   const currencySymbol = order?.currencyCode || '';
 
-  // ── RENDER ───────────────────────────────────────────────────
   if (loading) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
         <div className="text-white text-lg font-bold">Loading editor...</div>
+      </div>
+    );
+  }
+
+  // ── RULE: Edit is ONLY allowed if status is Initiated or Confirmed ──
+  if (order && !['Initiated', 'Confirmed'].includes(order.status || 'Initiated')) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div className="bg-white dark:bg-navy-deep p-6 rounded-3xl shadow-2xl max-w-md text-center space-y-4 border border-navy-deep/10">
+          <AlertCircle className="w-10 h-10 text-amber-500 mx-auto" />
+          <h3 className="text-lg font-black uppercase">Order Locked From Editing</h3>
+          <p className="text-xs text-slate-400">
+            This order is currently in <b>{order.status}</b> status. Orders in paid, processing, or fulfilled stages cannot have items or pricing adjusted.
+          </p>
+          <button
+            onClick={onClose}
+            className="px-6 py-2.5 rounded-xl bg-gold-polished text-white text-xs font-bold uppercase tracking-wider"
+          >
+            Close
+          </button>
+        </div>
       </div>
     );
   }
@@ -889,10 +882,10 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                   type="number"
                   min="0"
                   step="0.01"
-                  value={order.discountAmount}
+                  value={order.discountAmount || ''}
                   onChange={handleDiscountAmountChange}
                   className="w-full p-2 border rounded-lg text-sm bg-white dark:bg-gray-800"
-                  placeholder="Discount amount"
+                  placeholder="Enter discount amount"
                 />
               )}
             </section>
@@ -915,7 +908,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                   <div className="flex justify-between items-start">
                     <div className="space-y-2 flex-1">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {/* Processing Rule */}
                         <div>
                           <label className="text-xs font-semibold">Processing Rule</label>
                           <select
@@ -929,7 +921,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                           </select>
                         </div>
 
-                        {/* Delivery Mode */}
                         <div>
                           <label className="text-xs font-semibold">Delivery Mode</label>
                           <select
@@ -944,7 +935,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                           </select>
                         </div>
 
-                        {/* Pick Address */}
                         {(group.deliveryMode === 'both' || group.deliveryMode === 'pick') && (
                           <div>
                             <label className="text-xs font-semibold">Pick Address</label>
@@ -963,7 +953,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                           </div>
                         )}
 
-                        {/* Return Address */}
                         {(group.deliveryMode === 'both' || group.deliveryMode === 'return') && (
                           <div>
                             <label className="text-xs font-semibold">Return Address</label>
@@ -1081,7 +1070,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                           </button>
                         </div>
 
-                        {/* Stage 1: Cloth List */}
                         {menuStage === 1 && (
                           <div className="max-h-48 overflow-y-auto space-y-1">
                             {clothList.map(cloth => {
@@ -1113,7 +1101,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                           </div>
                         )}
 
-                        {/* Stage 2: Variants or Cloth Partial Services */}
                         {menuStage === 2 && selectedCloth && (
                           <div className="max-h-48 overflow-y-auto space-y-1">
                             {selectedCloth.variants?.map(variant => {
@@ -1154,7 +1141,6 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                           </div>
                         )}
 
-                        {/* Stage 3: Variant Partial Services */}
                         {menuStage === 3 && selectedVariant && (
                           <div className="max-h-48 overflow-y-auto space-y-1">
                             {selectedVariant.variantPartialServices?.map(ps => (
