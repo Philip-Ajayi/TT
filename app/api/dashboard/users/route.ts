@@ -81,8 +81,8 @@ export async function GET(req: Request) {
     : Prisma.empty;
 
   try {
-    // 4. Query paginated customers with their paid order count and total spent
-    const users = await prisma.$queryRaw<any[]>`
+    // 4. Query paginated customers with paid order count and per-currency spend breakdown
+    const rawUsers = await prisma.$queryRaw<any[]>`
       SELECT
         u.id,
         u.name,
@@ -91,19 +91,32 @@ export async function GET(req: Request) {
         u."createdAt",
         COALESCE(stats.order_count, 0)::int AS "totalOrders",
         COALESCE(stats.paid_count, 0)::int AS "paidOrdersCount",
-        COALESCE(stats.total_spent, 0)::float AS "totalSpent"
+        COALESCE(stats.spent_by_currency, '{}'::jsonb) AS "spentByCurrency"
       FROM "User" u
       LEFT JOIN (
-        SELECT 
-          wo."userId",
-          COUNT(*)::int AS order_count,
-          COUNT(CASE WHEN wo.status IN ('Paid', 'Processing', 'Processed', 'Delivered') THEN 1 END)::int AS paid_count,
-          SUM(CASE WHEN wo.status IN ('Paid', 'Processing', 'Processed', 'Delivered') THEN COALESCE(wo.netamount, 0) ELSE 0 END) AS total_spent
-        FROM "Order" wo
-        WHERE 1=1
-          ${workplaceOrderCondition}
-          ${dateCondition}
-        GROUP BY wo."userId"
+        SELECT
+          per_curr."userId",
+          SUM(per_curr.order_count)::int AS order_count,
+          SUM(per_curr.paid_count)::int AS paid_count,
+          COALESCE(
+            jsonb_object_agg(per_curr."currencyCode", per_curr.curr_total)
+              FILTER (WHERE per_curr.paid_count > 0 AND per_curr."currencyCode" IS NOT NULL),
+            '{}'::jsonb
+          ) AS spent_by_currency
+        FROM (
+          SELECT
+            wo."userId",
+            wo."currencyCode",
+            COUNT(*)::int AS order_count,
+            COUNT(CASE WHEN wo.status IN ('Paid', 'Processing', 'Processed', 'Delivered') THEN 1 END)::int AS paid_count,
+            SUM(CASE WHEN wo.status IN ('Paid', 'Processing', 'Processed', 'Delivered') THEN COALESCE(wo.netamount, 0) ELSE 0 END)::float8 AS curr_total
+          FROM "Order" wo
+          WHERE 1=1
+            ${workplaceOrderCondition}
+            ${dateCondition}
+          GROUP BY wo."userId", wo."currencyCode"
+        ) per_curr
+        GROUP BY per_curr."userId"
       ) stats ON u.id = stats."userId"
       WHERE u.role = 'customer'
         ${searchCondition}
@@ -111,6 +124,15 @@ export async function GET(req: Request) {
       ORDER BY "paidOrdersCount" DESC, u.name ASC
       LIMIT ${limit} OFFSET ${offset}
     `;
+
+    // Normalize spentByCurrency in case the driver serializes jsonb as a string
+    const users = rawUsers.map((u) => ({
+      ...u,
+      spentByCurrency:
+        typeof u.spentByCurrency === 'string'
+          ? JSON.parse(u.spentByCurrency)
+          : u.spentByCurrency || {},
+    }));
 
     // 5. Total count for pagination
     const countResult = await prisma.$queryRaw<[{ count: bigint }]>`
