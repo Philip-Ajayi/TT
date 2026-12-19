@@ -4,16 +4,17 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useTheme } from "next-themes";
 import { useSession, signOut } from "next-auth/react";
-import { 
-  Menu, 
-  Sun, 
-  Moon, 
-  User, 
-  ChevronDown, 
-  LogOut, 
-  ShoppingBag, 
+import {
+  Menu,
+  Sun,
+  Moon,
+  User,
+  ChevronDown,
+  LogOut,
+  ShoppingBag,
   ExternalLink,
-  PackageCheck
+  PackageCheck,
+  ArrowLeftRight,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
@@ -32,7 +33,6 @@ export default function AdminTopbar({ onMenuClick }: TopbarProps) {
   useEffect(() => {
     setMounted(true);
 
-    // Close dropdown on click outside
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setProfileOpen(false);
@@ -59,13 +59,14 @@ export default function AdminTopbar({ onMenuClick }: TopbarProps) {
       {/* Mobile menu toggle */}
       <button
         onClick={onMenuClick}
+        aria-label="Open menu"
         className="lg:hidden p-2 rounded-xl text-slate-blue dark:text-platinum hover:bg-navy-deep/5 dark:hover:bg-white/5"
       >
         <Menu className="w-5 h-5" />
       </button>
 
       {/* Right-side actions */}
-      <div className="flex items-center gap-3 sm:gap-4 ml-auto">
+      <div className="flex items-center gap-2 sm:gap-4 ml-auto">
         {/* Quick Switch to Buyer/Customer View */}
         <Link
           href="/service"
@@ -90,12 +91,12 @@ export default function AdminTopbar({ onMenuClick }: TopbarProps) {
         <div className="relative" ref={dropdownRef}>
           <button
             onClick={() => setProfileOpen(!profileOpen)}
-            className="flex items-center gap-2 px-3 py-2 rounded-xl border border-navy-deep/10 dark:border-white/10 hover:bg-gold-metallic/5 transition-all"
+            className="flex items-center gap-2 px-2.5 sm:px-3 py-2 rounded-xl border border-navy-deep/10 dark:border-white/10 hover:bg-gold-metallic/5 transition-all"
           >
             <div className="w-7 h-7 rounded-full bg-gold-polished/20 dark:bg-gold-metallic/20 flex items-center justify-center text-xs font-bold text-gold-polished dark:text-gold-metallic">
               {initials}
             </div>
-            <span className="hidden sm:block text-xs font-semibold uppercase tracking-wide text-slate-blue dark:text-platinum">
+            <span className="hidden sm:block text-xs font-semibold uppercase tracking-wide text-slate-blue dark:text-platinum max-w-[140px] truncate">
               {user?.name || "Admin"}
             </span>
             <ChevronDown className="w-3.5 h-3.5 text-slate-blue dark:text-platinum" />
@@ -107,13 +108,13 @@ export default function AdminTopbar({ onMenuClick }: TopbarProps) {
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 10 }}
-                className="absolute right-0 mt-2 w-52 rounded-2xl border border-navy-deep/10 dark:border-white/10 bg-white dark:bg-canvas-dark shadow-2xl p-1.5 z-50"
+                className="absolute right-0 mt-2 w-56 rounded-2xl border border-navy-deep/10 dark:border-white/10 bg-white dark:bg-canvas-dark shadow-2xl p-1.5 z-50"
               >
                 {/* Admin Management Section */}
                 <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Admin Workspace
                 </div>
-                
+
                 <Link
                   href="/admin/profile"
                   onClick={() => setProfileOpen(false)}
@@ -149,6 +150,18 @@ export default function AdminTopbar({ onMenuClick }: TopbarProps) {
                 </Link>
 
                 <div className="my-1 border-t border-navy-deep/5 dark:border-white/5" />
+
+                {/* Switch Account */}
+                <button
+                  onClick={() => {
+                    setProfileOpen(false);
+                    signOut({ callbackUrl: "/admin/login" });
+                  }}
+                  className="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-slate-blue dark:text-platinum hover:bg-gold-polished/10 hover:text-gold-polished transition-colors"
+                >
+                  <ArrowLeftRight className="w-4 h-4" />
+                  Switch Account
+                </button>
 
                 {/* Sign Out */}
                 <button

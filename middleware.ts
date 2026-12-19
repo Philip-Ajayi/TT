@@ -23,6 +23,24 @@ const SUPERADMIN_ONLY_PREFIXES = [
   '/admin/management',
 ];
 
+// Public auth pages that must never be blocked or cause redirect loops
+const ADMIN_AUTH_PREFIXES = [
+  '/admin/login',
+  '/admin/signup',
+  '/admin/register',
+];
+
+const redirectToUnauthorized = (
+  nextUrl: URL,
+  currentPath: string,
+  target: 'admin' | 'customer'
+) => {
+  const unauthUrl = new URL('/unauthorized', nextUrl);
+  unauthUrl.searchParams.set('from', target);
+  unauthUrl.searchParams.set('callbackUrl', `${currentPath}${nextUrl.search}`);
+  return NextResponse.redirect(unauthUrl);
+};
+
 export default auth((req) => {
   const { nextUrl } = req;
   const currentPath = nextUrl.pathname;
@@ -32,7 +50,15 @@ export default auth((req) => {
   const isAdminApproved: boolean = user?.adminApproved ?? false;
   const userScopes: string[] = user?.scopes || [];
 
-  const isAdminRoute = currentPath.startsWith('/admin');
+  // Always allow access to admin auth pages (prevents redirect loop & allows account switching)
+  const isAdminAuthRoute = ADMIN_AUTH_PREFIXES.some(
+    (prefix) => currentPath === prefix || currentPath.startsWith(`${prefix}/`)
+  );
+  if (isAdminAuthRoute) {
+    return NextResponse.next();
+  }
+
+  const isAdminRoute = currentPath === '/admin' || currentPath.startsWith('/admin/');
   const isCustomerProtectedRoute =
     currentPath.startsWith('/orders') ||
     currentPath.startsWith('/service') ||
@@ -42,12 +68,12 @@ export default auth((req) => {
   if (!isAuthenticated) {
     if (isAdminRoute) {
       const loginUrl = new URL('/admin/login', nextUrl);
-      loginUrl.searchParams.set('callbackUrl', currentPath);
+      loginUrl.searchParams.set('callbackUrl', `${currentPath}${nextUrl.search}`);
       return NextResponse.redirect(loginUrl);
     }
     if (isCustomerProtectedRoute) {
       const loginUrl = new URL('/login', nextUrl);
-      loginUrl.searchParams.set('callbackUrl', currentPath);
+      loginUrl.searchParams.set('callbackUrl', `${currentPath}${nextUrl.search}`);
       return NextResponse.redirect(loginUrl);
     }
     return NextResponse.next();
@@ -57,7 +83,7 @@ export default auth((req) => {
   if (isAdminRoute) {
     // Customers cannot access admin routes
     if (userRole !== 'admin' && userRole !== 'superadmin') {
-      return NextResponse.redirect(new URL('/unauthorized', nextUrl));
+      return redirectToUnauthorized(nextUrl, currentPath, 'admin');
     }
 
     // Superadmin has unrestricted access to all admin routes
@@ -67,7 +93,7 @@ export default auth((req) => {
 
     // For regular admins: check approval first
     if (!isAdminApproved) {
-      return NextResponse.redirect(new URL('/unauthorized', nextUrl));
+      return redirectToUnauthorized(nextUrl, currentPath, 'admin');
     }
 
     // Check superadmin-only routes
@@ -75,7 +101,7 @@ export default auth((req) => {
       currentPath.startsWith(prefix)
     );
     if (isSuperAdminOnly) {
-      return NextResponse.redirect(new URL('/unauthorized', nextUrl));
+      return redirectToUnauthorized(nextUrl, currentPath, 'admin');
     }
 
     // Allow core admin profile and dashboard
@@ -87,7 +113,7 @@ export default auth((req) => {
     for (const [routePrefix, requiredScope] of Object.entries(ROUTE_SCOPES)) {
       if (currentPath.startsWith(routePrefix)) {
         if (!userScopes.includes(requiredScope)) {
-          return NextResponse.redirect(new URL('/unauthorized', nextUrl));
+          return redirectToUnauthorized(nextUrl, currentPath, 'admin');
         }
         break;
       }

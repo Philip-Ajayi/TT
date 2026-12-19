@@ -21,7 +21,8 @@ import {
   DollarSign,
   User,
   LogOut,
-  LucideIcon
+  ArrowLeftRight,
+  LucideIcon,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { hasRequiredScopes, AdminScope } from "@/lib/scopes";
@@ -63,7 +64,7 @@ export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
       label: "Address Management",
       href: "/admin/address",
       icon: MapPin,
-      superadminOnly: true, // Only superadmin can manage facility addresses
+      superadminOnly: true,
     },
     {
       label: "Create Cloth",
@@ -105,7 +106,7 @@ export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
       label: "Admin Management",
       href: "/admin/management",
       icon: Shield,
-      superadminOnly: true, // Assigning roles & scopes is superadmin only
+      superadminOnly: true,
     },
     {
       label: "Financials",
@@ -115,7 +116,6 @@ export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
     },
   ];
 
-  // Filter helper: Superadmins see everything; Admins only see links they have scopes for
   const isLinkVisible = (item: NavLinkItem) => {
     if (userRole === "superadmin") return true;
     if (userRole !== "admin") return false;
@@ -136,7 +136,7 @@ export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
   const sidebarContent = (
     <div className="h-full flex flex-col bg-white/80 dark:bg-canvas-dark/90 backdrop-blur-xl border-r border-navy-deep/10 dark:border-white/5">
       {/* Logo area */}
-      <div className="h-16 flex items-center justify-between px-6 border-b border-navy-deep/5 dark:border-white/5">
+      <div className="h-16 flex items-center justify-between px-6 border-b border-navy-deep/5 dark:border-white/5 shrink-0">
         <Link
           href="/admin"
           onClick={onClose}
@@ -154,7 +154,8 @@ export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
         </Link>
         <button
           onClick={onClose}
-          className="lg:hidden p-1 rounded-lg text-slate-blue dark:text-platinum hover:bg-navy-deep/5 dark:hover:bg-white/5"
+          aria-label="Close sidebar"
+          className="lg:hidden p-1.5 rounded-lg text-slate-blue dark:text-platinum hover:bg-navy-deep/5 dark:hover:bg-white/5"
         >
           <X className="w-5 h-5" />
         </button>
@@ -162,7 +163,6 @@ export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
 
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto px-4 py-6 space-y-6">
-        {/* Core links */}
         <ul className="space-y-1">
           {visibleBaseLinks.map((link) => {
             const Icon = link.icon;
@@ -178,15 +178,14 @@ export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
                       : "text-slate-blue dark:text-platinum hover:bg-navy-deep/5 dark:hover:bg-white/5"
                   }`}
                 >
-                  <Icon className="w-5 h-5" />
-                  {link.label}
+                  <Icon className="w-5 h-5 shrink-0" />
+                  <span className="truncate">{link.label}</span>
                 </Link>
               </li>
             );
           })}
         </ul>
 
-        {/* Management section (shown only if there is at least one accessible item) */}
         {visibleManagementLinks.length > 0 && (
           <div>
             <p className="px-4 text-xs font-bold uppercase tracking-wider text-navy-deep/40 dark:text-white/40 mb-2">
@@ -207,8 +206,8 @@ export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
                           : "text-slate-blue dark:text-platinum hover:bg-navy-deep/5 dark:hover:bg-white/5"
                       }`}
                     >
-                      <Icon className="w-5 h-5" />
-                      {link.label}
+                      <Icon className="w-5 h-5 shrink-0" />
+                      <span className="truncate">{link.label}</span>
                     </Link>
                   </li>
                 );
@@ -218,21 +217,36 @@ export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
         )}
       </nav>
 
-      {/* Profile & Sign Out at bottom */}
-      <div className="px-4 py-4 border-t border-navy-deep/5 dark:border-white/5 space-y-1">
+      {/* Profile, Switch Account & Sign Out at bottom */}
+      <div className="px-4 py-4 border-t border-navy-deep/5 dark:border-white/5 space-y-1 shrink-0">
         <Link
           href="/admin/profile"
           onClick={onClose}
           className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-blue dark:text-platinum hover:bg-navy-deep/5 dark:hover:bg-white/5 transition-all"
         >
-          <User className="w-5 h-5" />
+          <User className="w-5 h-5 shrink-0" />
           Profile
         </Link>
         <button
-          onClick={() => signOut({ callbackUrl: "/" })}
+          type="button"
+          onClick={() => {
+            onClose();
+            signOut({ callbackUrl: "/admin/login" });
+          }}
+          className="flex w-full items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-blue dark:text-platinum hover:bg-gold-polished/10 hover:text-gold-polished dark:hover:text-gold-metallic transition-all"
+        >
+          <ArrowLeftRight className="w-5 h-5 shrink-0" />
+          Switch Account
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            signOut({ callbackUrl: "/" });
+          }}
           className="flex w-full items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
         >
-          <LogOut className="w-5 h-5" />
+          <LogOut className="w-5 h-5 shrink-0" />
           Sign Out
         </button>
       </div>
@@ -260,7 +274,7 @@ export default function AdminSidebar({ isOpen, onClose }: SidebarProps) {
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
               transition={{ type: "spring", stiffness: 300, damping: 30 }}
-              className="fixed inset-y-0 left-0 z-40 w-72 lg:hidden"
+              className="fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] lg:hidden"
             >
               {sidebarContent}
             </motion.aside>

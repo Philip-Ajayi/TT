@@ -21,7 +21,6 @@ export default function Navbar() {
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
-  // Restore persisted currency when stack becomes available
   useEffect(() => {
     setMounted(true);
     const persistedCurrency = localStorage.getItem("tt_selected_currency");
@@ -50,22 +49,28 @@ export default function Navbar() {
   };
 
   const handleOpenCart = () => {
-    if (!stack && !stackLoading) {
-      fetchStack();
-    }
+    if (!stack && !stackLoading) fetchStack();
+    setMobileMenuOpen(false);
     setCartDrawerOpen(true);
   };
 
   const handleCurrencyToggle = () => {
-    if (!stack && !stackLoading) {
-      fetchStack();
-    }
+    if (!stack && !stackLoading) fetchStack();
     setCurrencyDropdownOpen(!currencyDropdownOpen);
+  };
+
+  const handleMobileMenuToggle = () => {
+    if (!mobileMenuOpen && !stack && !stackLoading) fetchStack();
+    setMobileMenuOpen(!mobileMenuOpen);
   };
 
   const totalCartQuantity = items.reduce((acc, currentItem) => acc + currentItem.quantity, 0);
 
-  if (!mounted) return <div className="h-20 w-full bg-canvas-light dark:bg-canvas-dark border-b border-navy-deep/5 dark:border-white/5" />;
+  if (!mounted) {
+    return (
+      <div className="h-20 w-full bg-canvas-light dark:bg-canvas-dark border-b border-navy-deep/5 dark:border-white/5" />
+    );
+  }
 
   const user = session?.user;
   const initials = user?.name
@@ -81,7 +86,7 @@ export default function Navbar() {
       <nav className="fixed top-0 left-0 right-0 h-20 z-50 border-b border-navy-deep/10 dark:border-white/5 bg-white/70 dark:bg-canvas-dark/70 backdrop-blur-md transition-all duration-300">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between">
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-2 group">
+          <Link href="/" className="flex items-center gap-2 group shrink-0">
             <div className="relative h-12 w-12">
               <Image
                 src="/Logo.png"
@@ -94,19 +99,17 @@ export default function Navbar() {
           </Link>
 
           {/* Desktop Controls */}
-          <div className="hidden md:flex items-center gap-6">
-            {/* Services */}
+          <div className="hidden md:flex items-center gap-4 lg:gap-6">
             <Link
               href="/service"
-              className="text-sm font-semibold tracking-wide hover:text-gold-polished dark:hover:text-gold-metallic transition-colors"
+              className="text-sm font-semibold tracking-wide hover:text-gold-polished dark:hover:text-gold-metallic transition-colors whitespace-nowrap"
             >
               Services Catalog
             </Link>
 
-            {/* Orders */}
             <Link
-              href="/order"
-              className="text-sm font-semibold tracking-wide hover:text-gold-polished dark:hover:text-gold-metallic transition-colors"
+              href="/orders"
+              className="text-sm font-semibold tracking-wide hover:text-gold-polished dark:hover:text-gold-metallic transition-colors whitespace-nowrap"
             >
               Orders
             </Link>
@@ -115,9 +118,9 @@ export default function Navbar() {
             <div className="relative">
               <button
                 onClick={handleCurrencyToggle}
-                className="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border border-navy-deep/10 dark:border-white/10 flex items-center gap-2 liquid-glass-light dark:liquid-glass-dark hover:bg-gold-metallic/5 transition-all"
+                className="px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border border-navy-deep/10 dark:border-white/10 flex items-center gap-2 liquid-glass-light dark:liquid-glass-dark hover:bg-gold-metallic/5 transition-all whitespace-nowrap"
               >
-                <Coins className="w-3.5 h-3.5 text-gold-polished dark:text-gold-metallic" />
+                <Coins className="w-3.5 h-3.5 text-gold-polished dark:text-gold-metallic shrink-0" />
                 {currency ? currency.code : "Currency"}
               </button>
 
@@ -159,6 +162,7 @@ export default function Navbar() {
             {/* Cart */}
             <button
               onClick={handleOpenCart}
+              aria-label="Open shopping cart"
               className="relative p-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-slate-blue dark:text-platinum hover:text-gold-polished dark:hover:text-gold-metallic transition-all bg-transparent cursor-pointer"
             >
               <ShoppingBasket className="w-4 h-4" />
@@ -214,8 +218,8 @@ export default function Navbar() {
               </div>
             ) : (
               <Link
-                href="/auth/signin"
-                className="text-sm font-semibold tracking-wide hover:text-gold-polished dark:hover:text-gold-metallic transition-colors flex items-center gap-1.5"
+                href="/login"
+                className="text-sm font-semibold tracking-wide hover:text-gold-polished dark:hover:text-gold-metallic transition-colors flex items-center gap-1.5 whitespace-nowrap"
               >
                 <User className="w-4 h-4" />
                 Sign In
@@ -223,10 +227,11 @@ export default function Navbar() {
             )}
           </div>
 
-          {/* Handheld Device Toggles */}
-          <div className="flex md:hidden items-center gap-3">
+          {/* Mobile Toggles */}
+          <div className="flex md:hidden items-center gap-2.5">
             <button
               onClick={handleOpenCart}
+              aria-label="Open shopping cart"
               className="relative p-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-slate-blue dark:text-platinum"
             >
               <ShoppingBasket className="w-4 h-4" />
@@ -238,7 +243,8 @@ export default function Navbar() {
             </button>
 
             <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              onClick={handleMobileMenuToggle}
+              aria-label="Toggle menu"
               className="p-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-slate-blue dark:text-platinum"
             >
               {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -253,44 +259,52 @@ export default function Navbar() {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              className="md:hidden bg-white dark:bg-canvas-dark border-t border-navy-deep/10 dark:border-white/5 px-4 py-4 space-y-3"
+              className="md:hidden bg-white dark:bg-canvas-dark border-t border-navy-deep/10 dark:border-white/5 px-4 py-4 space-y-3 overflow-y-auto max-h-[calc(100dvh-5rem)]"
             >
               <Link
                 href="/service"
                 onClick={() => setMobileMenuOpen(false)}
-                className="block text-sm font-semibold text-slate-blue dark:text-platinum"
+                className="block text-sm font-semibold text-slate-blue dark:text-platinum py-1"
               >
                 Services Catalog
               </Link>
               <Link
-                href="/order"
+                href="/orders"
                 onClick={() => setMobileMenuOpen(false)}
-                className="block text-sm font-semibold text-slate-blue dark:text-platinum"
+                className="block text-sm font-semibold text-slate-blue dark:text-platinum py-1"
               >
                 Orders
               </Link>
 
-              {/* Currency in mobile – simple list */}
+              {/* Currency in mobile */}
               <div className="border-t border-navy-deep/10 dark:border-white/5 pt-2">
                 <p className="text-xs font-bold uppercase tracking-wider text-navy-deep/40 dark:text-white/40 mb-1">
                   Currency
                 </p>
-                {stack?.currencies?.map((curr) => (
-                  <button
-                    key={curr.id}
-                    onClick={() => {
-                      handleCurrencyChange(curr);
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`block w-full text-left py-1.5 text-sm ${
-                      currency?.id === curr.id
-                        ? "text-gold-polished dark:text-gold-metallic font-bold"
-                        : "text-slate-blue dark:text-platinum"
-                    }`}
-                  >
-                    {curr.code}
-                  </button>
-                ))}
+                {stack?.currencies?.length ? (
+                  <div className="flex flex-wrap gap-2">
+                    {stack.currencies.map((curr) => (
+                      <button
+                        key={curr.id}
+                        onClick={() => {
+                          handleCurrencyChange(curr);
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                          currency?.id === curr.id
+                            ? "bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark border-transparent"
+                            : "text-slate-blue dark:text-platinum border-navy-deep/10 dark:border-white/10"
+                        }`}
+                      >
+                        {curr.code}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400">
+                    {stackLoading ? "Loading currencies..." : "Open cart or tap again to load"}
+                  </p>
+                )}
               </div>
 
               {/* Theme toggle */}
@@ -299,7 +313,7 @@ export default function Navbar() {
                   setTheme(theme === "dark" ? "light" : "dark");
                   setMobileMenuOpen(false);
                 }}
-                className="flex items-center gap-2 w-full text-sm font-semibold text-slate-blue dark:text-platinum"
+                className="flex items-center gap-2 w-full text-sm font-semibold text-slate-blue dark:text-platinum py-1"
               >
                 {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                 {theme === "dark" ? "Light Mode" : "Dark Mode"}
@@ -328,7 +342,7 @@ export default function Navbar() {
                   </>
                 ) : (
                   <Link
-                    href="/auth/signin"
+                    href="/login"
                     onClick={() => setMobileMenuOpen(false)}
                     className="block text-sm font-semibold text-slate-blue dark:text-platinum py-1"
                   >

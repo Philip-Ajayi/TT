@@ -767,25 +767,25 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
 
   if (loading) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
-        <div className="text-white text-lg font-bold">Loading editor...</div>
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+        <div className="text-white text-base sm:text-lg font-bold">Loading editor...</div>
       </div>
     );
   }
 
-  // ── RULE: Edit is ONLY allowed if status is Initiated or Confirmed ──
+  // Edit is ONLY allowed if status is Initiated or Confirmed
   if (order && !['Initiated', 'Confirmed'].includes(order.status || 'Initiated')) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-        <div className="bg-white dark:bg-navy-deep p-6 rounded-3xl shadow-2xl max-w-md text-center space-y-4 border border-navy-deep/10">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm">
+        <div className="bg-white dark:bg-navy-deep p-5 sm:p-6 rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-md text-center space-y-4 border border-navy-deep/10 dark:border-white/10">
           <AlertCircle className="w-10 h-10 text-amber-500 mx-auto" />
-          <h3 className="text-lg font-black uppercase">Order Locked From Editing</h3>
+          <h3 className="text-base sm:text-lg font-black uppercase">Order Locked From Editing</h3>
           <p className="text-xs text-slate-400">
             This order is currently in <b>{order.status}</b> status. Orders in paid, processing, or fulfilled stages cannot have items or pricing adjusted.
           </p>
           <button
             onClick={onClose}
-            className="px-6 py-2.5 rounded-xl bg-gold-polished text-white text-xs font-bold uppercase tracking-wider"
+            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gold-polished text-white text-xs font-bold uppercase tracking-wider"
           >
             Close
           </button>
@@ -796,8 +796,10 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
 
   if (!order) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
-        <div className="bg-white p-6 rounded-xl shadow-xl">Failed to load order data.</div>
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+        <div className="bg-white dark:bg-navy-deep p-6 rounded-2xl shadow-xl text-sm font-semibold">
+          Failed to load order data.
+        </div>
       </div>
     );
   }
@@ -805,45 +807,52 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
   return (
     <AnimatePresence>
       <motion.div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+        className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-sm"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
       >
         <motion.div
-          className="w-full max-w-5xl max-h-[90vh] overflow-y-auto bg-white dark:bg-navy-deep rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-700"
-          initial={{ scale: 0.9, y: 20 }}
+          className="w-full max-w-5xl max-h-[94vh] sm:max-h-[90vh] flex flex-col overflow-hidden bg-white dark:bg-navy-deep rounded-2xl sm:rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-700"
+          initial={{ scale: 0.95, y: 20 }}
           animate={{ scale: 1, y: 0 }}
-          exit={{ scale: 0.9, y: 20 }}
+          exit={{ scale: 0.95, y: 20 }}
         >
-          {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b sticky top-0 bg-white dark:bg-navy-deep z-10">
-            <div>
-              <h2 className="text-2xl font-black uppercase tracking-tight">
+          {/* Sticky Header */}
+          <div className="flex items-start justify-between gap-3 p-4 sm:p-6 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-navy-deep shrink-0">
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-2xl font-black uppercase tracking-tight break-all">
                 Edit Order <span className="text-gold-polished">#{orderId}</span>
               </h2>
-              <p className="text-xs text-gray-500 mt-1">
+              <p className="text-xs text-gray-500 mt-0.5">
                 Currency: <span className="font-semibold">{order.currencyCode}</span>
               </p>
             </div>
-            <button onClick={onClose} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full">
+            <button
+              onClick={onClose}
+              aria-label="Close modal"
+              className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full shrink-0"
+            >
               <X className="w-5 h-5" />
             </button>
           </div>
 
-          <div className="p-6 space-y-8">
+          {/* Scrollable Body */}
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-6 sm:space-y-8">
             {error && (
-              <div className="bg-red-50 border border-red-300 text-red-700 p-3 rounded-lg text-sm">{error}</div>
+              <div className="bg-red-50 dark:bg-red-900/20 border border-red-300 dark:border-red-500/40 text-red-700 dark:text-red-400 p-3 rounded-xl text-xs sm:text-sm break-words">
+                {error}
+              </div>
             )}
 
             {/* Discount Section */}
             <section className="space-y-3">
-              <h3 className="text-sm font-bold uppercase text-gray-500">Discount</h3>
-              <div className="flex gap-4 items-center">
+              <h3 className="text-xs sm:text-sm font-bold uppercase text-gray-500">Discount</h3>
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:gap-3 items-center">
                 <button
                   type="button"
                   onClick={() => handleDiscountModeChange('code')}
-                  className={`px-4 py-1.5 rounded-full text-xs font-bold uppercase ${
+                  className={`px-4 py-2 sm:py-1.5 rounded-full text-xs font-bold uppercase transition-colors ${
                     discountMode === 'code'
                       ? 'bg-gold-polished text-white'
                       : 'bg-gray-200 dark:bg-gray-700'
@@ -854,7 +863,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                 <button
                   type="button"
                   onClick={() => handleDiscountModeChange('amount')}
-                  className={`px-4 py-1.5 rounded-full text-xs font-bold uppercase ${
+                  className={`px-4 py-2 sm:py-1.5 rounded-full text-xs font-bold uppercase transition-colors ${
                     discountMode === 'amount'
                       ? 'bg-gold-polished text-white'
                       : 'bg-gray-200 dark:bg-gray-700'
@@ -868,7 +877,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                 <select
                   value={order.discountRuleCode || ''}
                   onChange={(e) => handleDiscountCodeSelect(e.target.value)}
-                  className="w-full p-2 border rounded-lg text-sm bg-white dark:bg-gray-800"
+                  className="w-full truncate p-2.5 sm:p-2 border border-gray-300 dark:border-gray-600 rounded-xl sm:rounded-lg text-base sm:text-sm bg-white dark:bg-gray-800"
                 >
                   <option value="">None (No Discount)</option>
                   {discountRules.map(rule => (
@@ -884,138 +893,170 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                   step="0.01"
                   value={order.discountAmount || ''}
                   onChange={handleDiscountAmountChange}
-                  className="w-full p-2 border rounded-lg text-sm bg-white dark:bg-gray-800"
+                  className="w-full p-2.5 sm:p-2 border border-gray-300 dark:border-gray-600 rounded-xl sm:rounded-lg text-base sm:text-sm bg-white dark:bg-gray-800"
                   placeholder="Enter discount amount"
                 />
               )}
             </section>
 
             {/* Delivery Groups */}
-            <section className="space-y-6">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold uppercase text-gray-500">Delivery Groups</h3>
+            <section className="space-y-4 sm:space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs sm:text-sm font-bold uppercase text-gray-500">Delivery Groups</h3>
                 <button
                   type="button"
                   onClick={handleAddGroup}
                   className="flex items-center gap-1 text-xs font-bold uppercase text-gold-polished hover:text-gold-metallic"
                 >
-                  <Plus className="w-4 h-4" /> Add Group
+                  <Plus className="w-4 h-4 shrink-0" /> Add Group
                 </button>
               </div>
 
               {order.deliveryGroups.map((group, gIdx) => (
-                <div key={group.id || gIdx} className="border rounded-xl p-4 space-y-4 bg-gray-50 dark:bg-gray-900">
-                  <div className="flex justify-between items-start">
-                    <div className="space-y-2 flex-1">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="text-xs font-semibold">Processing Rule</label>
-                          <select
-                            value={group.processingRuleId}
-                            onChange={(e) => handleGroupChange(gIdx, 'processingRuleId', e.target.value)}
-                            className="w-full p-1.5 border rounded text-sm bg-white dark:bg-gray-800"
-                          >
-                            {processingRules.map(rule => (
-                              <option key={rule.id} value={rule.id}>{rule.name} ({rule.multiplier}x)</option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="text-xs font-semibold">Delivery Mode</label>
-                          <select
-                            value={group.deliveryMode}
-                            onChange={(e) => handleGroupChange(gIdx, 'deliveryMode', e.target.value)}
-                            className="w-full p-1.5 border rounded text-sm bg-white dark:bg-gray-800"
-                          >
-                            <option value="both">Pickup & Return</option>
-                            <option value="pick">Pickup Only</option>
-                            <option value="return">Return Only</option>
-                            <option value="none">No Delivery</option>
-                          </select>
-                        </div>
-
-                        {(group.deliveryMode === 'both' || group.deliveryMode === 'pick') && (
-                          <div>
-                            <label className="text-xs font-semibold">Pick Address</label>
-                            <select
-                              value={group.pickAddressId || ''}
-                              onChange={(e) => handleGroupChange(gIdx, 'pickAddressId', e.target.value || null)}
-                              className="w-full p-1.5 border rounded text-sm bg-white dark:bg-gray-800"
-                            >
-                              <option value="">None (Store Drop-off)</option>
-                              {customerAddresses.map(addr => (
-                                <option key={addr.id} value={addr.id}>
-                                  {addr.label} - {addr.address || ''}{addr.isDefault ? ' (Primary)' : ''}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
-
-                        {(group.deliveryMode === 'both' || group.deliveryMode === 'return') && (
-                          <div>
-                            <label className="text-xs font-semibold">Return Address</label>
-                            <select
-                              value={group.returnAddressId || ''}
-                              onChange={(e) => handleGroupChange(gIdx, 'returnAddressId', e.target.value || null)}
-                              className="w-full p-1.5 border rounded text-sm bg-white dark:bg-gray-800"
-                            >
-                              <option value="">None (Store Pickup)</option>
-                              {customerAddresses.map(addr => (
-                                <option key={addr.id} value={addr.id}>
-                                  {addr.label} - {addr.address || ''}{addr.isDefault ? ' (Primary)' : ''}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
-                      </div>
-                    </div>
+                <div
+                  key={group.id || gIdx}
+                  className="border border-gray-200 dark:border-gray-700 rounded-2xl p-3 sm:p-4 space-y-4 bg-gray-50 dark:bg-gray-900"
+                >
+                  {/* Group Header Row */}
+                  <div className="flex items-center justify-between gap-2 border-b border-gray-200 dark:border-gray-700 pb-2">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-gold-polished">
+                      Group #{gIdx + 1}
+                    </span>
                     <button
                       type="button"
                       onClick={() => handleDeleteGroup(gIdx)}
-                      className="text-red-500 hover:text-red-700 ml-3"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-red-500 hover:text-red-700 p-1 rounded-lg hover:bg-red-500/10"
                       title="Delete group"
+                      aria-label={`Delete group ${gIdx + 1}`}
                     >
                       <Trash2 className="w-4 h-4" />
+                      <span className="hidden sm:inline">Remove</span>
                     </button>
                   </div>
 
+                  {/* Group Settings Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="min-w-0">
+                      <label className="text-xs font-semibold block mb-1">Processing Rule</label>
+                      <select
+                        value={group.processingRuleId}
+                        onChange={(e) => handleGroupChange(gIdx, 'processingRuleId', e.target.value)}
+                        className="w-full truncate p-2 sm:p-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-base sm:text-sm bg-white dark:bg-gray-800"
+                      >
+                        {processingRules.map(rule => (
+                          <option key={rule.id} value={rule.id}>
+                            {rule.name} ({rule.multiplier}x)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="min-w-0">
+                      <label className="text-xs font-semibold block mb-1">Delivery Mode</label>
+                      <select
+                        value={group.deliveryMode}
+                        onChange={(e) => handleGroupChange(gIdx, 'deliveryMode', e.target.value)}
+                        className="w-full p-2 sm:p-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-base sm:text-sm bg-white dark:bg-gray-800"
+                      >
+                        <option value="both">Pickup &amp; Return</option>
+                        <option value="pick">Pickup Only</option>
+                        <option value="return">Return Only</option>
+                        <option value="none">No Delivery</option>
+                      </select>
+                    </div>
+
+                    {(group.deliveryMode === 'both' || group.deliveryMode === 'pick') && (
+                      <div className="min-w-0">
+                        <label className="text-xs font-semibold block mb-1">Pick Address</label>
+                        <select
+                          value={group.pickAddressId || ''}
+                          onChange={(e) => handleGroupChange(gIdx, 'pickAddressId', e.target.value || null)}
+                          className="w-full truncate p-2 sm:p-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-base sm:text-sm bg-white dark:bg-gray-800"
+                        >
+                          <option value="">None (Store Drop-off)</option>
+                          {customerAddresses.map(addr => (
+                            <option key={addr.id} value={addr.id}>
+                              {addr.label} - {addr.address || ''}{addr.isDefault ? ' (Primary)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {(group.deliveryMode === 'both' || group.deliveryMode === 'return') && (
+                      <div className="min-w-0">
+                        <label className="text-xs font-semibold block mb-1">Return Address</label>
+                        <select
+                          value={group.returnAddressId || ''}
+                          onChange={(e) => handleGroupChange(gIdx, 'returnAddressId', e.target.value || null)}
+                          className="w-full truncate p-2 sm:p-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-base sm:text-sm bg-white dark:bg-gray-800"
+                        >
+                          <option value="">None (Store Pickup)</option>
+                          {customerAddresses.map(addr => (
+                            <option key={addr.id} value={addr.id}>
+                              {addr.label} - {addr.address || ''}{addr.isDefault ? ' (Primary)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Suborders */}
-                  <div className="pl-2 border-l-2 border-gray-200 dark:border-gray-700 space-y-3">
-                    <div className="flex items-center justify-between">
+                  <div className="pl-2.5 sm:pl-3 border-l-2 border-gray-200 dark:border-gray-700 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <h4 className="text-xs font-bold uppercase text-gray-500">Suborders</h4>
                       <button
                         type="button"
                         onClick={() => openAddSubMenu(gIdx)}
                         className="flex items-center gap-1 text-xs font-bold uppercase text-gold-polished"
                       >
-                        <Plus className="w-3 h-3" /> Add Item
+                        <Plus className="w-3.5 h-3.5 shrink-0" /> Add Item
                       </button>
                     </div>
 
                     {group.subOrders.map((so, sIdx) => (
-                      <div key={so.id || sIdx} className="flex items-center gap-3 bg-white dark:bg-gray-800 p-2 rounded-lg">
-                        <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div
+                        key={so.id || sIdx}
+                        className="bg-white dark:bg-gray-800 p-2.5 rounded-xl border border-gray-200 dark:border-gray-700 space-y-2"
+                      >
+                        {/* Top line: Item name + delete */}
+                        <div className="flex items-center gap-2">
                           <input
                             value={so.name}
                             placeholder="Item name"
-                            className="p-1 border rounded text-sm bg-gray-50 dark:bg-gray-900"
+                            className="flex-1 min-w-0 p-2 sm:p-1.5 border border-gray-200 dark:border-gray-700 rounded-lg text-sm bg-gray-50 dark:bg-gray-900"
                             disabled
                           />
-                          <div className="flex items-center gap-1">
-                            <span className="text-[10px] text-gray-400 font-bold uppercase">Qty:</span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSubOrder(gIdx, sIdx)}
+                            className="text-red-500 hover:text-red-700 p-1.5 rounded-lg hover:bg-red-500/10 shrink-0"
+                            title="Delete suborder"
+                            aria-label={`Delete suborder ${so.name || sIdx + 1}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        {/* Bottom line: Qty + Price side by side */}
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 min-w-0">
+                            <span className="text-[10px] text-gray-400 font-bold uppercase shrink-0">
+                              Qty
+                            </span>
                             <input
                               type="number"
                               min="1"
                               value={so.quantity}
                               onChange={(e) => handleSubOrderChange(gIdx, sIdx, 'quantity', e.target.value)}
-                              className="w-full p-1 border rounded text-sm"
+                              className="w-full p-2 sm:p-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-base sm:text-sm bg-transparent"
                             />
                           </div>
-                          <div className="flex items-center gap-1">
-                            <span className="text-[10px] text-gray-400 font-bold uppercase">Price:</span>
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 min-w-0">
+                            <span className="text-[10px] text-gray-400 font-bold uppercase shrink-0">
+                              Price
+                            </span>
                             <input
                               type="number"
                               min="0"
@@ -1026,25 +1067,21 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                                 handleSubOrderChange(gIdx, sIdx, 'finalPrice', val);
                               }}
                               placeholder="Final price"
-                              className={`w-full p-1 border rounded text-sm ${so.finalPrice === null ? 'border-red-300' : ''}`}
+                              className={`w-full p-2 sm:p-1.5 border rounded-lg text-base sm:text-sm bg-transparent ${
+                                so.finalPrice === null
+                                  ? 'border-red-400'
+                                  : 'border-gray-300 dark:border-gray-600'
+                              }`}
                             />
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteSubOrder(gIdx, sIdx)}
-                          className="text-red-500 hover:text-red-700"
-                          title="Delete suborder"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
                       </div>
                     ))}
 
                     {/* Cascading Add Menu */}
                     {addMenuGroupIdx === gIdx && (
-                      <div className="bg-gray-100 dark:bg-gray-800 p-3 rounded-lg space-y-2 text-sm">
-                        <div className="flex items-center gap-2">
+                      <div className="bg-gray-100 dark:bg-gray-800 p-3 rounded-xl border border-gray-200 dark:border-gray-700 space-y-2 text-sm">
+                        <div className="flex flex-wrap items-center gap-2">
                           {menuStage > 1 && (
                             <button
                               type="button"
@@ -1057,15 +1094,24 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                                   setSelectedCloth(null);
                                 }
                               }}
-                              className="text-xs font-bold text-gray-500 hover:text-gray-700"
+                              className="text-xs font-bold text-gray-500 hover:text-gray-700 shrink-0"
                             >
                               ← Back
                             </button>
                           )}
-                          <span className="font-semibold">
-                            {menuStage === 1 ? 'Select Cloth' : menuStage === 2 ? 'Select Variant / Service' : 'Select Variant Service'}
+                          <span className="font-semibold text-xs sm:text-sm min-w-0">
+                            {menuStage === 1
+                              ? 'Select Cloth'
+                              : menuStage === 2
+                              ? 'Select Variant / Service'
+                              : 'Select Variant Service'}
                           </span>
-                          <button type="button" onClick={closeAddSubMenu} className="ml-auto text-gray-500 hover:text-red-500">
+                          <button
+                            type="button"
+                            onClick={closeAddSubMenu}
+                            aria-label="Close item picker"
+                            className="ml-auto text-gray-500 hover:text-red-500 p-1 shrink-0"
+                          >
                             <X className="w-4 h-4" />
                           </button>
                         </div>
@@ -1089,12 +1135,15 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                                     }
                                   }}
                                   disabled={cloth.disabled && !hasChildren}
-                                  className={`w-full flex items-center justify-between p-2 rounded text-left ${
+                                  className={`w-full flex items-center justify-between gap-2 p-2 rounded-lg text-left text-xs sm:text-sm ${
                                     cloth.disabled ? 'opacity-60' : 'hover:bg-gray-200 dark:hover:bg-gray-700'
                                   } ${cloth.disabled && !hasChildren ? 'cursor-not-allowed' : 'cursor-pointer'}`}
                                 >
-                                  <span>{cloth.name} {cloth.price ? `- ${formatPrice(cloth.price)}` : cloth.isspecial ? '(special price)' : ''}</span>
-                                  {hasChildren && <ChevronRight className="w-4 h-4" />}
+                                  <span className="break-words min-w-0">
+                                    {cloth.name}{' '}
+                                    {cloth.price ? `- ${formatPrice(cloth.price)}` : cloth.isspecial ? '(special price)' : ''}
+                                  </span>
+                                  {hasChildren && <ChevronRight className="w-4 h-4 shrink-0" />}
                                 </button>
                               );
                             })}
@@ -1119,12 +1168,15 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                                     }
                                   }}
                                   disabled={variant.disabled && !hasChildren}
-                                  className={`w-full flex items-center justify-between p-2 rounded ${
+                                  className={`w-full flex items-center justify-between gap-2 p-2 rounded-lg text-left text-xs sm:text-sm ${
                                     variant.disabled ? 'opacity-60' : 'hover:bg-gray-200 dark:hover:bg-gray-700'
                                   } ${variant.disabled && !hasChildren ? 'cursor-not-allowed' : 'cursor-pointer'}`}
                                 >
-                                  <span>{variant.name} {variant.price ? `- ${formatPrice(variant.price)}` : variant.isspecial ? '(special price)' : ''}</span>
-                                  {hasChildren && <ChevronRight className="w-4 h-4" />}
+                                  <span className="break-words min-w-0">
+                                    {variant.name}{' '}
+                                    {variant.price ? `- ${formatPrice(variant.price)}` : variant.isspecial ? '(special price)' : ''}
+                                  </span>
+                                  {hasChildren && <ChevronRight className="w-4 h-4 shrink-0" />}
                                 </button>
                               );
                             })}
@@ -1133,9 +1185,12 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                                 type="button"
                                 key={ps.id}
                                 onClick={() => handleClothPartialServiceSelect(ps)}
-                                className="w-full flex items-center justify-between p-2 rounded hover:bg-gray-200 dark:hover:bg-gray-700"
+                                className="w-full flex items-center justify-between gap-2 p-2 rounded-lg text-left text-xs sm:text-sm hover:bg-gray-200 dark:hover:bg-gray-700"
                               >
-                                <span>{ps.name} {ps.price ? `- ${formatPrice(ps.price)}` : '(special price)'}</span>
+                                <span className="break-words min-w-0">
+                                  {ps.name}{' '}
+                                  {ps.price ? `- ${formatPrice(ps.price)}` : '(special price)'}
+                                </span>
                               </button>
                             ))}
                           </div>
@@ -1148,9 +1203,12 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                                 type="button"
                                 key={ps.id}
                                 onClick={() => handleVariantPartialServiceSelect(ps)}
-                                className="w-full flex items-center justify-between p-2 rounded hover:bg-gray-200 dark:hover:bg-gray-700"
+                                className="w-full flex items-center justify-between gap-2 p-2 rounded-lg text-left text-xs sm:text-sm hover:bg-gray-200 dark:hover:bg-gray-700"
                               >
-                                <span>{ps.name} {ps.price ? `- ${formatPrice(ps.price)}` : '(special price)'}</span>
+                                <span className="break-words min-w-0">
+                                  {ps.name}{' '}
+                                  {ps.price ? `- ${formatPrice(ps.price)}` : '(special price)'}
+                                </span>
                               </button>
                             ))}
                           </div>
@@ -1160,7 +1218,7 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
                   </div>
 
                   {/* Group Fees Display */}
-                  <div className="flex gap-4 text-xs font-semibold text-gray-600 dark:text-gray-400">
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-gray-600 dark:text-gray-400">
                     <span>Pickup Fee: {formatPrice(group.pickdeliveryfee)}</span>
                     <span>Return Fee: {formatPrice(group.returndeliveryfee)}</span>
                   </div>
@@ -1170,52 +1228,64 @@ export default function OrderEditModal({ orderId, onClose, onUpdate }: EditModal
             </section>
 
             {/* Real-time Totals */}
-            <div className="bg-gray-100 dark:bg-gray-900 p-4 rounded-xl space-y-2 text-sm">
-              <div className="flex justify-between">
+            <div className="bg-gray-100 dark:bg-gray-900 p-4 rounded-xl space-y-2 text-xs sm:text-sm">
+              <div className="flex justify-between gap-2">
                 <span>Service Total:</span>
-                <span className="font-bold">{currencySymbol} {formatPrice(order.totalserviceamount)}</span>
+                <span className="font-bold shrink-0 whitespace-nowrap">
+                  {currencySymbol} {formatPrice(order.totalserviceamount)}
+                </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span>Total Pickup Delivery Fee:</span>
-                <span className="font-bold">{currencySymbol} {formatPrice(order.totalpickdeliveryfee)}</span>
+                <span className="font-bold shrink-0 whitespace-nowrap">
+                  {currencySymbol} {formatPrice(order.totalpickdeliveryfee)}
+                </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span>Total Return Delivery Fee:</span>
-                <span className="font-bold">{currencySymbol} {formatPrice(order.totalreturndeliveryfee)}</span>
+                <span className="font-bold shrink-0 whitespace-nowrap">
+                  {currencySymbol} {formatPrice(order.totalreturndeliveryfee)}
+                </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span>Total Amount:</span>
-                <span className="font-bold">{currencySymbol} {formatPrice(order.totalamount)}</span>
+                <span className="font-bold shrink-0 whitespace-nowrap">
+                  {currencySymbol} {formatPrice(order.totalamount)}
+                </span>
               </div>
-              <div className="flex justify-between text-green-600">
+              <div className="flex justify-between gap-2 text-green-600 dark:text-green-400">
                 <span>Discount Amount:</span>
-                <span className="font-bold">-{currencySymbol} {formatPrice(order.discountAmount)}</span>
+                <span className="font-bold shrink-0 whitespace-nowrap">
+                  -{currencySymbol} {formatPrice(order.discountAmount)}
+                </span>
               </div>
-              <div className="flex justify-between border-t pt-2 text-base">
-                <span>Net Amount:</span>
-                <span className="font-black">{currencySymbol} {formatPrice(order.netamount)}</span>
+              <div className="flex flex-wrap justify-between items-baseline gap-2 border-t border-gray-300 dark:border-gray-700 pt-2 text-sm sm:text-base">
+                <span className="font-bold">Net Amount:</span>
+                <span className="font-black break-words">
+                  {currencySymbol} {formatPrice(order.netamount)}
+                </span>
               </div>
             </div>
+          </div>
 
-            {/* Submit */}
-            <div className="flex justify-end gap-3 pt-4 border-t">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-5 py-2 rounded-lg border text-sm font-bold uppercase"
-                disabled={saving}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleSubmit}
-                disabled={!isValid || saving}
-                className="px-5 py-2 rounded-lg bg-gold-polished text-white text-sm font-bold uppercase disabled:opacity-50"
-              >
-                {saving ? 'Saving...' : 'Save Changes'}
-              </button>
-            </div>
+          {/* Sticky Footer */}
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3 p-4 sm:p-6 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-navy-deep shrink-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full sm:w-auto px-5 py-2.5 sm:py-2 rounded-xl sm:rounded-lg border border-gray-300 dark:border-gray-600 text-xs sm:text-sm font-bold uppercase"
+              disabled={saving}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={!isValid || saving}
+              className="w-full sm:w-auto px-5 py-2.5 sm:py-2 rounded-xl sm:rounded-lg bg-gold-polished text-white text-xs sm:text-sm font-bold uppercase disabled:opacity-50"
+            >
+              {saving ? 'Saving...' : 'Save Changes'}
+            </button>
           </div>
         </motion.div>
       </motion.div>
