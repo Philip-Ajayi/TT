@@ -9,19 +9,15 @@ import { Pagination } from "swiper/modules";
 import {
   ArrowLeft,
   RefreshCw,
-  AlertCircle,
   Clock,
   CheckCircle2,
   Package,
-  MapPin,
-  Hash,
-  Phone,
-  Calendar,
   CreditCard,
   Tag,
   Printer,
   Check,
   Building2,
+  AlertCircle,
 } from "lucide-react";
 
 import "swiper/css";
@@ -62,7 +58,7 @@ interface OrderDetail {
   paymentDate?: string | null;
   deliveryGroups: DeliveryGroup[];
   customerName?: string | null;
-  companyAddress?: string | null; // 👈 Readable Company Facility Address
+  companyAddress?: string | null;
   invoiceIssued: boolean;
 }
 
@@ -99,6 +95,7 @@ export default function CustomerOrderDetailPage() {
     if (orderId) {
       fetchOrderDetails();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
 
   // Dummy Payment Handler: Simulates payment completion and sets status to Paid
@@ -106,17 +103,13 @@ export default function CustomerOrderDetailPage() {
     if (!order) return;
     try {
       setPaying(true);
-      const res = await fetch(`/api/orders/${orderId}/status`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          targetType: "order",
-          explicitStatus: "Paid",
-        }),
+      const res = await fetch(`/api/orders/${orderId}/pay`, {
+        method: "POST",
       });
 
       if (!res.ok) {
-        throw new Error("Payment transaction simulation failed.");
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.message || "Payment transaction simulation failed.");
       }
 
       alert("Payment successful! Your order status is now Paid and processing will begin.");
@@ -141,51 +134,52 @@ export default function CustomerOrderDetailPage() {
 
     if (s === 'completed' || s === 'delivered') {
       return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase bg-green-500/10 text-green-500 border border-green-500/20">
-          <CheckCircle2 className="w-3.5 h-3.5" /> Delivered
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase leading-tight bg-green-500/10 text-green-500 border border-green-500/20 max-w-full">
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Delivered
         </span>
       );
     }
 
     if (s === 'confirmed') {
       return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase bg-blue-500/10 text-blue-500 border border-blue-500/20">
-          <Check className="w-3.5 h-3.5" /> Confirmed - Ready For Payment
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase leading-tight bg-blue-500/10 text-blue-500 border border-blue-500/20 max-w-full">
+          <Check className="w-3.5 h-3.5 shrink-0" /> <span>Confirmed - Ready For Payment</span>
         </span>
       );
     }
 
     if (s === 'paid') {
       return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-          <CreditCard className="w-3.5 h-3.5" /> Paid
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase leading-tight bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 max-w-full">
+          <CreditCard className="w-3.5 h-3.5 shrink-0" /> Paid
         </span>
       );
     }
 
     if (s === 'processing' || s === 'processed') {
       return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">
-          <Clock className="w-3.5 h-3.5 animate-pulse" /> {status}
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase leading-tight bg-amber-500/10 text-amber-500 border border-amber-500/20 max-w-full">
+          <Clock className="w-3.5 h-3.5 shrink-0 animate-pulse" /> {status}
         </span>
       );
     }
 
     return (
-      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase bg-navy-deep/10 dark:bg-white/10 text-slate-blue dark:text-platinum">
+      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase leading-tight bg-navy-deep/10 dark:bg-white/10 text-slate-blue dark:text-platinum max-w-full">
         {status}
       </span>
     );
   };
 
   return (
-    <div className="w-full pt-32 pb-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto flex-1 flex flex-col">
-      <div className="mb-8 flex items-center justify-between">
+    <div className="w-full pt-24 sm:pt-32 pb-16 sm:pb-24 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto flex-1 flex flex-col">
+      {/* Top Navigation & Invoice CTA */}
+      <div className="mb-6 sm:mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <button
           onClick={() => router.back()}
-          className="group inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-blue dark:text-platinum hover:text-gold-polished transition-colors"
+          className="group inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-blue dark:text-platinum hover:text-gold-polished transition-colors self-start"
         >
-          <ArrowLeft className="w-4 h-4 transform group-hover:-translate-x-0.5 transition-transform" />
+          <ArrowLeft className="w-4 h-4 transform group-hover:-translate-x-0.5 transition-transform shrink-0" />
           Back to Orders
         </button>
 
@@ -193,9 +187,9 @@ export default function CustomerOrderDetailPage() {
         {order && ['Confirmed', 'Paid', 'Processing', 'Processed', 'Delivered'].includes(order.status || '') && (
           <button
             onClick={() => window.open(`/api/orders/${order.id}/invoice-pdf`, '_blank')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-bold uppercase hover:bg-gold-polished hover:text-white transition-all shadow-sm"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-bold uppercase hover:bg-gold-polished hover:text-white transition-all shadow-sm shrink-0"
           >
-            <Printer className="w-3.5 h-3.5" />
+            <Printer className="w-3.5 h-3.5 shrink-0" />
             Download Invoice PDF
           </button>
         )}
@@ -203,31 +197,42 @@ export default function CustomerOrderDetailPage() {
 
       <AnimatePresence mode="wait">
         {loading ? (
-          <div className="py-32 flex-1 flex items-center justify-center flex-col gap-3">
+          <div className="py-24 sm:py-32 flex-1 flex items-center justify-center flex-col gap-3">
             <RefreshCw className="w-8 h-8 text-gold-polished animate-spin" />
             <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">
               Loading order details...
             </p>
           </div>
         ) : error ? (
-          <div className="py-16 text-center text-red-500 font-bold">{error}</div>
+          <div className="py-12 sm:py-16 max-w-md mx-auto w-full text-center">
+            <div className="liquid-glass-light dark:liquid-glass-dark border border-red-500/30 p-6 sm:p-8 rounded-3xl shadow-xl space-y-3">
+              <AlertCircle className="w-9 h-9 text-red-500 mx-auto" />
+              <p className="text-sm text-red-500 font-bold break-words">{error}</p>
+              <button
+                onClick={fetchOrderDetails}
+                className="px-5 py-2 rounded-xl bg-gold-polished text-white text-xs font-bold uppercase tracking-wider shadow-md"
+              >
+                Try Again
+              </button>
+            </div>
+          </div>
         ) : order ? (
           <motion.div
             key="content"
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
-            className="w-full space-y-8"
+            className="w-full space-y-6 sm:space-y-8"
           >
             {/* Header */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-navy-deep/5 dark:border-white/5 pb-6">
-              <div>
-                <div className="flex items-center gap-3 mb-2 flex-wrap">
-                  <span className="text-xs font-mono font-bold tracking-wider px-2.5 py-1 rounded-lg bg-navy-deep/5 dark:bg-white/5 text-navy-deep dark:text-alabaster">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-navy-deep/10 dark:border-white/10 pb-5 sm:pb-6">
+              <div className="min-w-0 w-full md:w-auto">
+                <div className="flex items-center gap-2 sm:gap-3 mb-2 flex-wrap">
+                  <span className="text-xs font-mono font-bold tracking-wider px-2.5 py-1 rounded-lg bg-navy-deep/5 dark:bg-white/5 text-navy-deep dark:text-alabaster break-all">
                     #{order.id.toUpperCase()}
                   </span>
                   {getStatusBadge(order.status)}
                 </div>
-                <h1 className="text-3xl font-black uppercase tracking-tight">
+                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black uppercase tracking-tight">
                   Order{" "}
                   <span className="bg-gradient-to-r from-gold-polished via-gold-metallic to-gold-pastel bg-clip-text text-transparent">
                     Details
@@ -235,11 +240,11 @@ export default function CustomerOrderDetailPage() {
                 </h1>
               </div>
 
-              <div className="text-left md:text-right">
+              <div className="text-left md:text-right min-w-0 shrink-0">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">
                   Total Payable
                 </p>
-                <p className="text-2xl font-black text-navy-deep dark:text-alabaster">
+                <p className="text-xl sm:text-2xl font-black text-navy-deep dark:text-alabaster break-words">
                   {order.currency}{' '}
                   {order.netAmount != null ? Number(order.netAmount).toFixed(2) : 'Pending'}
                 </p>
@@ -247,13 +252,14 @@ export default function CustomerOrderDetailPage() {
             </div>
 
             {/* Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
               {/* Laundry Items */}
-              <div className="lg:col-span-8 space-y-6">
+              <div className="lg:col-span-8 space-y-4 sm:space-y-6 min-w-0">
                 <h2 className="text-xs font-black uppercase tracking-widest text-slate-400 flex items-center gap-2">
-                  <Package className="w-4 h-4 text-gold-polished" /> Laundry Groupings
+                  <Package className="w-4 h-4 text-gold-polished shrink-0" /> Laundry Groupings
                 </h2>
 
+                {/* Tablet & Desktop List (md+) */}
                 <div className="hidden md:flex flex-col gap-6">
                   {order.deliveryGroups.map((group) => (
                     <div key={group.id} className="w-full">
@@ -262,10 +268,17 @@ export default function CustomerOrderDetailPage() {
                   ))}
                 </div>
 
-                <div className="block md:hidden">
-                  <Swiper modules={[Pagination]} spaceBetween={16} slidesPerView={1} pagination={{ clickable: true }}>
+                {/* Mobile Swiper (< md) */}
+                <div className="block md:hidden w-full overflow-hidden">
+                  <Swiper
+                    modules={[Pagination]}
+                    spaceBetween={12}
+                    slidesPerView={1}
+                    pagination={{ clickable: true, dynamicBullets: true }}
+                    className={order.deliveryGroups.length > 1 ? "!pb-10" : ""}
+                  >
                     {order.deliveryGroups.map((group) => (
-                      <SwiperSlide key={group.id}>
+                      <SwiperSlide key={group.id} className="!h-auto">
                         {renderDeliveryGroupCard(group, order.currency)}
                       </SwiperSlide>
                     ))}
@@ -274,48 +287,58 @@ export default function CustomerOrderDetailPage() {
               </div>
 
               {/* Sidebar: Details & Payment */}
-              <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-28">
-                <div className="liquid-glass-light dark:liquid-glass-dark border border-navy-deep/10 dark:border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
+              <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-28 min-w-0">
+                <div className="liquid-glass-light dark:liquid-glass-dark border border-navy-deep/10 dark:border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
                   <h3 className="text-xs font-black uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
-                    <CreditCard className="w-3.5 h-3.5" /> Order Summary
+                    <CreditCard className="w-3.5 h-3.5 shrink-0" /> Order Summary
                   </h3>
 
                   <div className="space-y-2 text-xs">
                     {/* Facility Workplace Address Display for customer */}
-                    <div className="flex flex-col py-2 border-b border-navy-deep/5 gap-1">
+                    <div className="flex flex-col py-2 border-b border-navy-deep/10 dark:border-white/10 gap-1">
                       <span className="font-semibold opacity-70 flex items-center gap-1.5">
-                        <Building2 className="w-3.5 h-3.5 text-gold-polished" /> Processing Facility
+                        <Building2 className="w-3.5 h-3.5 text-gold-polished shrink-0" /> Processing Facility
                       </span>
-                      <span className="font-semibold text-navy-deep dark:text-alabaster pl-5">
+                      <span className="font-semibold text-navy-deep dark:text-alabaster pl-5 break-words">
                         {order.companyAddress || "Company Headquarters (Default)"}
                       </span>
                     </div>
 
-                    <div className="flex justify-between items-center opacity-80 pt-1">
+                    <div className="flex justify-between items-center gap-2 opacity-80 pt-1">
                       <span>Service Total</span>
-                      <span className="font-semibold">{order.currency} {formatPrice(order.totalServiceAmount, true)}</span>
+                      <span className="font-semibold shrink-0 whitespace-nowrap">
+                        {order.currency} {formatPrice(order.totalServiceAmount, true)}
+                      </span>
                     </div>
-                    <div className="flex justify-between items-center opacity-80">
+                    <div className="flex justify-between items-center gap-2 opacity-80">
                       <span>Pickup Fee</span>
-                      <span className="font-semibold">{order.currency} {formatPrice(order.totalPickDeliveryFee, false)}</span>
+                      <span className="font-semibold shrink-0 whitespace-nowrap">
+                        {order.currency} {formatPrice(order.totalPickDeliveryFee, false)}
+                      </span>
                     </div>
-                    <div className="flex justify-between items-center opacity-80">
+                    <div className="flex justify-between items-center gap-2 opacity-80">
                       <span>Return Fee</span>
-                      <span className="font-semibold">{order.currency} {formatPrice(order.totalReturnDeliveryFee, false)}</span>
+                      <span className="font-semibold shrink-0 whitespace-nowrap">
+                        {order.currency} {formatPrice(order.totalReturnDeliveryFee, false)}
+                      </span>
                     </div>
 
                     {order.discountAmount != null && order.discountAmount > 0 && (
-                      <div className="flex justify-between items-center text-green-500 font-medium bg-green-500/5 px-2.5 py-1.5 rounded-lg border border-green-500/10">
-                        <span className="flex items-center gap-1"><Tag className="w-3 h-3" /> Discount</span>
-                        <span>-{order.currency} {Number(order.discountAmount).toFixed(2)}</span>
+                      <div className="flex justify-between items-center gap-2 text-green-500 font-medium bg-green-500/5 px-2.5 py-1.5 rounded-lg border border-green-500/10">
+                        <span className="flex items-center gap-1">
+                          <Tag className="w-3 h-3 shrink-0" /> Discount
+                        </span>
+                        <span className="shrink-0 whitespace-nowrap">
+                          -{order.currency} {Number(order.discountAmount).toFixed(2)}
+                        </span>
                       </div>
                     )}
 
-                    <div className="h-px bg-navy-deep/10 dark:border-white/10 my-3" />
+                    <div className="h-px bg-navy-deep/10 dark:bg-white/10 my-3" />
 
-                    <div className="flex justify-between items-baseline pt-1">
+                    <div className="flex flex-wrap justify-between items-baseline gap-2 pt-1">
                       <span className="text-sm font-bold uppercase">Net Amount</span>
-                      <span className="text-xl font-black text-gold-polished dark:text-gold-metallic">
+                      <span className="text-lg sm:text-xl font-black text-gold-polished dark:text-gold-metallic break-words">
                         {order.currency} {order.netAmount != null ? Number(order.netAmount).toFixed(2) : 'Pending'}
                       </span>
                     </div>
@@ -328,7 +351,7 @@ export default function CustomerOrderDetailPage() {
                           disabled={paying}
                           className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold uppercase tracking-wider shadow-lg transition-all disabled:opacity-50"
                         >
-                          <CreditCard className="w-4 h-4" />
+                          <CreditCard className="w-4 h-4 shrink-0" />
                           {paying ? "Processing Payment..." : "Pay Now (Demo)"}
                         </button>
                       </div>
@@ -346,34 +369,46 @@ export default function CustomerOrderDetailPage() {
 
 function renderDeliveryGroupCard(group: DeliveryGroup, currency: string) {
   return (
-    <div className="liquid-glass-light dark:liquid-glass-dark border border-navy-deep/10 dark:border-white/10 rounded-3xl p-5 sm:p-6 shadow-lg space-y-4">
-      <div className="flex justify-between items-center border-b border-navy-deep/5 pb-3">
-        <div>
-          <span className="text-[10px] font-black uppercase tracking-widest bg-gold-polished/10 text-gold-polished px-2 py-0.5 rounded">
-            {group.deliveryMode} Delivery
-          </span>
-          <h4 className="text-sm font-bold mt-1">{group.processingRuleName}</h4>
-        </div>
-        <span className="text-xs font-mono text-slate-400">Bag #{group.id}</span>
-      </div>
-
-      <div className="space-y-2">
-        {group.subOrders.map((so, idx) => (
-          <div key={idx} className="flex justify-between items-center text-xs">
-            <span className="font-medium">{so.name} x {so.quantity}</span>
-            <span className="font-mono">{so.finalPrice != null ? `${currency} ${Number(so.finalPrice).toFixed(2)}` : 'Pending'}</span>
+    <div className="liquid-glass-light dark:liquid-glass-dark border border-navy-deep/10 dark:border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-lg space-y-4 h-full flex flex-col justify-between">
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 border-b border-navy-deep/10 dark:border-white/10 pb-3">
+          <div className="min-w-0">
+            <span className="inline-block text-[10px] font-black uppercase tracking-widest bg-gold-polished/10 text-gold-polished px-2 py-0.5 rounded">
+              {group.deliveryMode} Delivery
+            </span>
+            <h4 className="text-sm font-bold mt-1.5 break-words">{group.processingRuleName}</h4>
           </div>
-        ))}
+          <span className="text-[11px] sm:text-xs font-mono text-slate-400 break-all sm:text-right sm:shrink-0">
+            Bag #{group.id}
+          </span>
+        </div>
+
+        <div className="space-y-2.5">
+          {group.subOrders.map((so, idx) => (
+            <div key={idx} className="flex justify-between items-start gap-3 text-xs">
+              <span className="font-medium break-words min-w-0">
+                {so.name} <span className="text-slate-400">× {so.quantity}</span>
+              </span>
+              <span className="font-mono shrink-0 whitespace-nowrap">
+                {so.finalPrice != null ? `${currency} ${Number(so.finalPrice).toFixed(2)}` : 'Pending'}
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 pt-3 border-t text-xs text-slate-400">
-        <div>
-          <p className="text-[10px] font-bold uppercase">Pickup Location</p>
-          <p className="text-navy-deep dark:text-alabaster font-medium truncate">{group.pickLocation || "Store Drop-off"}</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-navy-deep/10 dark:border-white/10 text-xs text-slate-400">
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold uppercase mb-0.5">Pickup Location</p>
+          <p className="text-navy-deep dark:text-alabaster font-medium break-words">
+            {group.pickLocation || "Store Drop-off"}
+          </p>
         </div>
-        <div>
-          <p className="text-[10px] font-bold uppercase">Return Location</p>
-          <p className="text-navy-deep dark:text-alabaster font-medium truncate">{group.returnLocation || "Store Pickup"}</p>
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold uppercase mb-0.5">Return Location</p>
+          <p className="text-navy-deep dark:text-alabaster font-medium break-words">
+            {group.returnLocation || "Store Pickup"}
+          </p>
         </div>
       </div>
     </div>

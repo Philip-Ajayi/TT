@@ -239,17 +239,17 @@ export default function AdminManagementPage() {
   }, []);
 
   return (
-    <div className="w-full pt-32 pb-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto flex-1 flex flex-col">
+    <div className="w-full pt-24 sm:pt-32 pb-16 sm:pb-24 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto flex-1 flex flex-col">
       {/* Header Section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-10">
-        <div>
-          <h1 className="text-4xl font-black uppercase tracking-tight mb-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 sm:mb-10">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black uppercase tracking-tight mb-1.5 sm:mb-2">
             Admin{' '}
             <span className="bg-gradient-to-r from-gold-polished via-gold-metallic to-gold-pastel bg-clip-text text-transparent">
               Management
             </span>
           </h1>
-          <p className="text-slate-blue dark:text-platinum text-sm max-w-xl">
+          <p className="text-slate-blue dark:text-platinum text-xs sm:text-sm max-w-xl">
             Approve requests, assign workplace facilities, grant fine-grained permission scopes, or demote accounts.
           </p>
         </div>
@@ -257,14 +257,14 @@ export default function AdminManagementPage() {
         <button
           onClick={fetchData}
           disabled={loading}
-          className="px-5 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 hover:bg-navy-deep/5 dark:hover:bg-white/5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all self-start sm:self-auto"
+          className="w-full sm:w-auto px-5 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 hover:bg-navy-deep/5 dark:hover:bg-white/5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all shrink-0"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 w-full">
+      <div className="flex-1 w-full min-w-0">
         <AnimatePresence mode="wait">
           {loading ? (
             <motion.div
@@ -285,15 +285,17 @@ export default function AdminManagementPage() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0 }}
-              className="py-16 flex justify-center text-center max-w-md mx-auto"
+              className="py-12 sm:py-16 flex justify-center text-center max-w-md mx-auto"
             >
-              <div className="liquid-glass-light dark:liquid-glass-dark border border-red-500/30 p-8 rounded-3xl shadow-xl w-full">
+              <div className="liquid-glass-light dark:liquid-glass-dark border border-red-500/30 p-6 sm:p-8 rounded-3xl shadow-xl w-full">
                 <AlertCircle className="w-10 h-10 text-red-500 mx-auto mb-3" />
                 <h3 className="text-base font-bold mb-1">Failed to load admins</h3>
-                <p className="text-xs text-slate-blue dark:text-platinum mb-4 opacity-80">{error}</p>
+                <p className="text-xs text-slate-blue dark:text-platinum mb-4 opacity-80 break-words">
+                  {error}
+                </p>
                 <button
                   onClick={fetchData}
-                  className="px-5 py-2 rounded-xl bg-gold-polished text-white text-xs font-bold uppercase tracking-wider shadow-md"
+                  className="px-5 py-2.5 rounded-xl bg-gold-polished text-white text-xs font-bold uppercase tracking-wider shadow-md"
                 >
                   Retry Query
                 </button>
@@ -305,7 +307,7 @@ export default function AdminManagementPage() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="py-20 text-center liquid-glass-light dark:liquid-glass-dark rounded-3xl border border-dashed border-navy-deep/10 dark:border-white/10 p-12"
+              className="py-16 sm:py-20 text-center liquid-glass-light dark:liquid-glass-dark rounded-3xl border border-dashed border-navy-deep/10 dark:border-white/10 p-8 sm:p-12"
             >
               <Users className="w-12 h-12 text-slate-400 mx-auto mb-4 opacity-60" />
               <h3 className="text-lg font-bold mb-1 text-navy-deep dark:text-alabaster">
@@ -317,21 +319,31 @@ export default function AdminManagementPage() {
             </motion.div>
           ) : (
             <div className="w-full space-y-8">
-              {/* DESKTOP TABLE */}
+              {/* DESKTOP TABLE (lg+) */}
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="hidden md:block w-full overflow-hidden rounded-3xl border border-navy-deep/10 dark:border-white/10 liquid-glass-light dark:liquid-glass-dark shadow-2xl"
+                className="hidden lg:block w-full overflow-hidden rounded-3xl border border-navy-deep/10 dark:border-white/10 liquid-glass-light dark:liquid-glass-dark shadow-2xl"
               >
                 <div className="w-full overflow-x-auto">
-                  <table className="w-full text-left border-collapse min-w-[900px]">
+                  <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-navy-deep/10 dark:border-white/10 bg-navy-deep/[2%] dark:bg-white/[2%]">
-                        <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400">Status</th>
-                        <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400">Admin Email / Name</th>
-                        <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400">Assigned Workplace(s)</th>
-                        <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400">Active Permissions</th>
-                        <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400 text-right">Actions</th>
+                        <th className="px-5 xl:px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400 whitespace-nowrap">
+                          Status
+                        </th>
+                        <th className="px-5 xl:px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                          Admin Email / Name
+                        </th>
+                        <th className="px-5 xl:px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                          Assigned Workplace(s)
+                        </th>
+                        <th className="px-5 xl:px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                          Active Permissions
+                        </th>
+                        <th className="px-5 xl:px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400 text-right whitespace-nowrap">
+                          Actions
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -344,7 +356,7 @@ export default function AdminManagementPage() {
                           className="border-b border-navy-deep/5 dark:border-white/5 last:border-0 hover:bg-navy-deep/[1%] dark:hover:bg-white/[1%] transition-colors"
                         >
                           {/* Approval Status */}
-                          <td className="px-6 py-4">
+                          <td className="px-5 xl:px-6 py-4 whitespace-nowrap">
                             {item.adminApproved ? (
                               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-bold uppercase bg-green-500/10 text-green-500 border border-green-500/20">
                                 <CheckCircle className="w-3.5 h-3.5" /> Approved
@@ -357,13 +369,13 @@ export default function AdminManagementPage() {
                           </td>
 
                           {/* Admin Details */}
-                          <td className="px-6 py-4">
-                            <div className="flex flex-col">
-                              <span className="text-xs font-bold text-navy-deep dark:text-alabaster">
+                          <td className="px-5 xl:px-6 py-4 max-w-[220px]">
+                            <div className="flex flex-col min-w-0">
+                              <span className="text-xs font-bold text-navy-deep dark:text-alabaster truncate">
                                 {item.email}
                               </span>
                               {item.name && (
-                                <span className="text-[10px] text-slate-400 font-medium">
+                                <span className="text-[10px] text-slate-400 font-medium truncate">
                                   {item.name}
                                 </span>
                               )}
@@ -371,11 +383,11 @@ export default function AdminManagementPage() {
                           </td>
 
                           {/* Workplaces List */}
-                          <td className="px-6 py-4 text-xs font-semibold text-slate-blue dark:text-platinum">
+                          <td className="px-5 xl:px-6 py-4 text-xs font-semibold text-slate-blue dark:text-platinum">
                             {item.workspaces && item.workspaces.length > 0 ? (
-                              <div className="flex flex-col gap-1 max-w-xs">
+                              <div className="flex flex-col gap-1 max-w-[220px]">
                                 {item.workspaces.map((w) => (
-                                  <div key={w.id} className="flex items-center gap-1.5 text-xs">
+                                  <div key={w.id} className="flex items-center gap-1.5 text-xs min-w-0">
                                     <MapPin className="w-3 h-3 text-gold-polished shrink-0" />
                                     <span className="truncate">{w.address}</span>
                                   </div>
@@ -387,7 +399,7 @@ export default function AdminManagementPage() {
                           </td>
 
                           {/* Scopes Badge Summary */}
-                          <td className="px-6 py-4">
+                          <td className="px-5 xl:px-6 py-4">
                             {item.scopes && item.scopes.length > 0 ? (
                               <div className="flex flex-wrap gap-1 max-w-xs">
                                 {item.scopes.map((s) => (
@@ -406,7 +418,7 @@ export default function AdminManagementPage() {
                           </td>
 
                           {/* Actions */}
-                          <td className="px-6 py-4 text-right">
+                          <td className="px-5 xl:px-6 py-4 text-right whitespace-nowrap">
                             <div className="flex items-center justify-end gap-2">
                               {!item.adminApproved ? (
                                 <button
@@ -433,6 +445,7 @@ export default function AdminManagementPage() {
                                 disabled={submitting}
                                 className="p-2 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-all"
                                 title="Demote to Customer Role"
+                                aria-label={`Demote ${item.email} to customer`}
                               >
                                 <UserMinus className="w-4 h-4" />
                               </button>
@@ -445,87 +458,44 @@ export default function AdminManagementPage() {
                 </div>
               </motion.div>
 
-              {/* MOBILE SWIPER VIEW */}
-              <div className="block md:hidden w-full">
+              {/* TABLET CARD GRID (md to lg) */}
+              <div className="hidden md:grid lg:hidden grid-cols-2 gap-5 w-full">
+                {admins.map((item) => (
+                  <AdminCard
+                    key={item.id}
+                    item={item}
+                    submitting={submitting}
+                    onApprove={() => openEditModal(item, 'approve')}
+                    onEditAccess={() => openEditModal(item, 'editAccess')}
+                    onRevert={() => handleRevertToCustomer(item.id, item.email)}
+                  />
+                ))}
+              </div>
+
+              {/* MOBILE SWIPER VIEW (< md) */}
+              <div className="block md:hidden w-full overflow-hidden">
                 <Swiper
                   modules={[Pagination]}
-                  spaceBetween={16}
-                  slidesPerView={1.05}
+                  spaceBetween={12}
+                  slidesPerView={1.06}
+                  breakpoints={{
+                    540: {
+                      slidesPerView: 1.45,
+                      spaceBetween: 16,
+                    },
+                  }}
                   pagination={{ clickable: true, dynamicBullets: true }}
-                  className="pb-12"
+                  className="!pb-10"
                 >
                   {admins.map((item) => (
-                    <SwiperSlide key={item.id}>
-                      <div className="liquid-glass-light dark:liquid-glass-dark p-6 rounded-3xl border border-navy-deep/10 dark:border-white/10 flex flex-col justify-between min-h-[320px] shadow-lg">
-                        <div>
-                          <div className="flex items-center justify-between mb-3">
-                            {item.adminApproved ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-green-500/10 text-green-500 border border-green-500/20">
-                                <CheckCircle className="w-3 h-3" /> Approved
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                                <XCircle className="w-3 h-3" /> Pending
-                              </span>
-                            )}
-
-                            <button
-                              onClick={() => handleRevertToCustomer(item.id, item.email)}
-                              className="p-1.5 rounded-lg text-red-500 hover:bg-red-500/10"
-                            >
-                              <UserMinus className="w-4 h-4" />
-                            </button>
-                          </div>
-
-                          <p className="text-sm font-bold text-navy-deep dark:text-alabaster truncate">
-                            {item.email}
-                          </p>
-
-                          <div className="mt-3">
-                            <span className="text-[10px] font-bold text-slate-400 block uppercase mb-1">
-                              Assigned Workplaces ({item.workspaces.length})
-                            </span>
-                            <div className="space-y-1">
-                              {item.workspaces.map((w) => (
-                                <p key={w.id} className="text-xs text-slate-blue dark:text-platinum flex items-center gap-1">
-                                  <MapPin className="w-3 h-3 text-gold-polished shrink-0" /> {w.address}
-                                </p>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="mt-3">
-                            <span className="text-[10px] font-bold text-slate-400 block uppercase mb-1">
-                              Permissions ({item.scopes.length})
-                            </span>
-                            <div className="flex flex-wrap gap-1">
-                              {item.scopes.map((s) => (
-                                <span key={s} className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-navy-deep/5 dark:bg-white/5">
-                                  {SCOPES[s]?.label || s}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="pt-4 mt-4 border-t border-navy-deep/5 dark:border-white/5">
-                          {!item.adminApproved ? (
-                            <button
-                              onClick={() => openEditModal(item, 'approve')}
-                              className="w-full py-2.5 rounded-xl bg-green-500/10 text-green-500 border border-green-500/20 hover:bg-green-500/20 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5"
-                            >
-                              <UserCheck className="w-4 h-4" /> Approve Admin
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => openEditModal(item, 'editAccess')}
-                              className="w-full py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 text-gold-polished"
-                            >
-                              <Edit2 className="w-4 h-4" /> Manage Access
-                            </button>
-                          )}
-                        </div>
-                      </div>
+                    <SwiperSlide key={item.id} className="!h-auto">
+                      <AdminCard
+                        item={item}
+                        submitting={submitting}
+                        onApprove={() => openEditModal(item, 'approve')}
+                        onEditAccess={() => openEditModal(item, 'editAccess')}
+                        onRevert={() => handleRevertToCustomer(item.id, item.email)}
+                      />
                     </SwiperSlide>
                   ))}
                 </Swiper>
@@ -538,7 +508,7 @@ export default function AdminManagementPage() {
       {/* ACCESS & APPROVAL CONFIGURATION MODAL */}
       <AnimatePresence>
         {isModalOpen && selectedAdmin && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -551,175 +521,188 @@ export default function AdminManagementPage() {
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-3xl border border-navy-deep/10 dark:border-white/10 bg-white dark:bg-canvas-dark p-6 sm:p-8 shadow-2xl z-10 flex flex-col"
+              className="relative w-full max-w-2xl max-h-[92vh] sm:max-h-[88vh] overflow-hidden rounded-2xl sm:rounded-3xl border border-navy-deep/10 dark:border-white/10 bg-white dark:bg-canvas-dark shadow-2xl z-10 flex flex-col"
             >
-              <div className="flex items-center justify-between pb-4 border-b border-navy-deep/10 dark:border-white/10 mb-5">
-                <div>
-                  <h3 className="text-lg font-black uppercase tracking-wide flex items-center gap-2">
-                    <ShieldCheck className="w-5 h-5 text-gold-polished" />
-                    {modalMode === 'approve' ? 'Approve Admin Account' : 'Edit Admin Access'}
+              {/* STICKY MODAL HEADER */}
+              <div className="flex items-start justify-between gap-3 p-4 sm:p-6 pb-3 sm:pb-4 border-b border-navy-deep/10 dark:border-white/10 shrink-0">
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-lg font-black uppercase tracking-wide flex items-center gap-2">
+                    <ShieldCheck className="w-5 h-5 text-gold-polished shrink-0" />
+                    <span className="truncate">
+                      {modalMode === 'approve' ? 'Approve Admin Account' : 'Edit Admin Access'}
+                    </span>
                   </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Configuring permissions & workplaces for: <b>{selectedAdmin.email}</b>
+                  <p className="text-xs text-slate-400 mt-0.5 break-all">
+                    Configuring permissions &amp; workplaces for: <b>{selectedAdmin.email}</b>
                   </p>
                 </div>
                 <button
                   onClick={() => setIsModalOpen(false)}
-                  className="p-2 rounded-xl hover:bg-navy-deep/5 dark:hover:bg-white/5 transition-colors"
+                  aria-label="Close modal"
+                  className="p-2 rounded-xl hover:bg-navy-deep/5 dark:hover:bg-white/5 transition-colors shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              {actionError && (
-                <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  {actionError}
-                </div>
-              )}
-
-              {modalMode === 'editAccess' && (selectedWorkspaceIds.length === 0 || selectedScopes.length === 0) && (
-                <div className="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 shrink-0" />
-                  <span>
-                    Warning: Having 0 workplaces or 0 scopes will <b>automatically demote this user to a regular customer</b>.
-                  </span>
-                </div>
-              )}
-
-              <form onSubmit={handleSaveModal} className="space-y-6">
-                {/* 1. WORKPLACES MULTI-SELECT */}
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
-                      <Building2 className="w-3.5 h-3.5 text-gold-polished" /> Assigned Facility Workplaces
-                    </label>
-                    <div className="flex items-center gap-3 text-[10px] font-bold">
-                      <button
-                        type="button"
-                        onClick={handleSelectAllWorkplaces}
-                        className="text-gold-polished hover:underline"
-                      >
-                        Select All
-                      </button>
-                      <span className="text-slate-300 dark:text-white/20">|</span>
-                      <button
-                        type="button"
-                        onClick={handleClearAllWorkplaces}
-                        className="text-red-500 hover:underline"
-                      >
-                        Clear All
-                      </button>
-                    </div>
-                  </div>
-
-                  {addresses.length === 0 ? (
-                    <p className="text-xs text-red-500">No workplaces found in database.</p>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto p-1 border rounded-2xl border-navy-deep/10 dark:border-white/10">
-                      {addresses.map((addr) => {
-                        const checked = selectedWorkspaceIds.includes(addr.id);
-                        return (
-                          <div
-                            key={addr.id}
-                            onClick={() => toggleWorkspace(addr.id)}
-                            className={`p-3 rounded-xl border cursor-pointer text-xs flex items-center gap-2.5 transition-all ${
-                              checked
-                                ? 'border-gold-polished/60 bg-gold-polished/10 font-bold'
-                                : 'border-navy-deep/5 dark:border-white/5 hover:border-gold-polished/20'
-                            }`}
-                          >
-                            {checked ? (
-                              <CheckSquare className="w-4 h-4 text-gold-polished shrink-0" />
-                            ) : (
-                              <Square className="w-4 h-4 text-slate-400 shrink-0" />
-                            )}
-                            <span className="truncate">{addr.address}</span>
-                          </div>
-                        );
-                      })}
+              {/* SCROLLABLE MODAL BODY + STICKY FOOTER */}
+              <form onSubmit={handleSaveModal} className="flex-1 min-h-0 flex flex-col">
+                <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
+                  {actionError && (
+                    <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <span className="break-words">{actionError}</span>
                     </div>
                   )}
-                </div>
 
-                {/* 2. SCOPES MULTI-SELECT WITH CATEGORIES */}
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
-                      <Key className="w-3.5 h-3.5 text-gold-polished" /> Permission Scopes ({selectedScopes.length}/{ALL_SCOPES.length})
-                    </label>
-                    <div className="flex items-center gap-3 text-[10px] font-bold">
-                      <button
-                        type="button"
-                        onClick={handleSelectAllScopes}
-                        className="text-gold-polished hover:underline"
-                      >
-                        Add All Scopes
-                      </button>
-                      <span className="text-slate-300 dark:text-white/20">|</span>
-                      <button
-                        type="button"
-                        onClick={handleClearAllScopes}
-                        className="text-red-500 hover:underline"
-                      >
-                        Remove All Scopes
-                      </button>
+                  {modalMode === 'editAccess' &&
+                    (selectedWorkspaceIds.length === 0 || selectedScopes.length === 0) && (
+                      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs flex items-start gap-2">
+                        <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>
+                          Warning: Having 0 workplaces or 0 scopes will{' '}
+                          <b>automatically demote this user to a regular customer</b>.
+                        </span>
+                      </div>
+                    )}
+
+                  {/* 1. WORKPLACES MULTI-SELECT */}
+                  <div>
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 mb-2">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+                        <Building2 className="w-3.5 h-3.5 text-gold-polished shrink-0" /> Assigned Facility Workplaces
+                      </label>
+                      <div className="flex items-center gap-3 text-[10px] font-bold">
+                        <button
+                          type="button"
+                          onClick={handleSelectAllWorkplaces}
+                          className="text-gold-polished hover:underline"
+                        >
+                          Select All
+                        </button>
+                        <span className="text-slate-300 dark:text-white/20">|</span>
+                        <button
+                          type="button"
+                          onClick={handleClearAllWorkplaces}
+                          className="text-red-500 hover:underline"
+                        >
+                          Clear All
+                        </button>
+                      </div>
+                    </div>
+
+                    {addresses.length === 0 ? (
+                      <p className="text-xs text-red-500">No workplaces found in database.</p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1.5 border rounded-2xl border-navy-deep/10 dark:border-white/10">
+                        {addresses.map((addr) => {
+                          const checked = selectedWorkspaceIds.includes(addr.id);
+                          return (
+                            <button
+                              type="button"
+                              key={addr.id}
+                              onClick={() => toggleWorkspace(addr.id)}
+                              className={`w-full text-left p-3 rounded-xl border text-xs flex items-center gap-2.5 transition-all min-w-0 ${
+                                checked
+                                  ? 'border-gold-polished/60 bg-gold-polished/10 font-bold'
+                                  : 'border-navy-deep/5 dark:border-white/5 hover:border-gold-polished/20'
+                              }`}
+                            >
+                              {checked ? (
+                                <CheckSquare className="w-4 h-4 text-gold-polished shrink-0" />
+                              ) : (
+                                <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                              )}
+                              <span className="truncate">{addr.address}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 2. SCOPES MULTI-SELECT WITH CATEGORIES */}
+                  <div>
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 mb-2">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+                        <Key className="w-3.5 h-3.5 text-gold-polished shrink-0" /> Permission Scopes ({selectedScopes.length}/{ALL_SCOPES.length})
+                      </label>
+                      <div className="flex items-center gap-3 text-[10px] font-bold">
+                        <button
+                          type="button"
+                          onClick={handleSelectAllScopes}
+                          className="text-gold-polished hover:underline"
+                        >
+                          Add All Scopes
+                        </button>
+                        <span className="text-slate-300 dark:text-white/20">|</span>
+                        <button
+                          type="button"
+                          onClick={handleClearAllScopes}
+                          className="text-red-500 hover:underline"
+                        >
+                          Remove All Scopes
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-4">
+                      {Object.entries(scopesByGroup).map(([groupName, groupScopes]) => (
+                        <div key={groupName} className="space-y-1.5">
+                          <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">
+                            {groupName}
+                          </span>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {groupScopes.map((scope) => {
+                              const checked = selectedScopes.includes(scope);
+                              const info = SCOPES[scope];
+                              return (
+                                <button
+                                  type="button"
+                                  key={scope}
+                                  onClick={() => toggleScope(scope)}
+                                  className={`w-full text-left p-2.5 rounded-xl border text-xs flex items-start gap-2.5 transition-all min-w-0 ${
+                                    checked
+                                      ? 'border-gold-polished/60 bg-gold-polished/10'
+                                      : 'border-navy-deep/5 dark:border-white/5 hover:border-gold-polished/20'
+                                  }`}
+                                >
+                                  {checked ? (
+                                    <CheckSquare className="w-4 h-4 text-gold-polished shrink-0 mt-0.5" />
+                                  ) : (
+                                    <Square className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                                  )}
+                                  <div className="min-w-0">
+                                    <span className="font-bold block leading-tight break-words">
+                                      {info.label}
+                                    </span>
+                                    <span className="text-[10px] text-slate-400 leading-tight block mt-0.5 break-words">
+                                      {info.description}
+                                    </span>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
-
-                  <div className="space-y-4 max-h-72 overflow-y-auto pr-1">
-                    {Object.entries(scopesByGroup).map(([groupName, groupScopes]) => (
-                      <div key={groupName} className="space-y-1.5">
-                        <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">
-                          {groupName}
-                        </span>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {groupScopes.map((scope) => {
-                            const checked = selectedScopes.includes(scope);
-                            const info = SCOPES[scope];
-                            return (
-                              <div
-                                key={scope}
-                                onClick={() => toggleScope(scope)}
-                                className={`p-2.5 rounded-xl border cursor-pointer text-xs flex items-start gap-2.5 transition-all ${
-                                  checked
-                                    ? 'border-gold-polished/60 bg-gold-polished/10'
-                                    : 'border-navy-deep/5 dark:border-white/5 hover:border-gold-polished/20'
-                                }`}
-                              >
-                                {checked ? (
-                                  <CheckSquare className="w-4 h-4 text-gold-polished shrink-0 mt-0.5" />
-                                ) : (
-                                  <Square className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                                )}
-                                <div>
-                                  <span className="font-bold block leading-tight">{info.label}</span>
-                                  <span className="text-[10px] text-slate-400 leading-tight block">
-                                    {info.description}
-                                  </span>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
                 </div>
 
-                {/* MODAL FOOTER */}
-                <div className="pt-4 border-t border-navy-deep/10 dark:border-white/10 flex items-center justify-end gap-3">
+                {/* STICKY MODAL FOOTER */}
+                <div className="p-4 sm:p-6 pt-3 sm:pt-4 border-t border-navy-deep/10 dark:border-white/10 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 shrink-0 bg-white dark:bg-canvas-dark">
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="px-5 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-semibold uppercase hover:bg-navy-deep/5 transition-colors"
+                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-semibold uppercase hover:bg-navy-deep/5 transition-colors"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-6 py-2.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider shadow-md hover:opacity-90 disabled:opacity-50 transition-opacity flex items-center gap-2"
+                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider shadow-md hover:opacity-90 disabled:opacity-50 transition-opacity flex items-center justify-center gap-2"
                   >
                     {submitting && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
                     {modalMode === 'approve' ? 'Approve Admin' : 'Save Access Changes'}
@@ -730,6 +713,119 @@ export default function AdminManagementPage() {
           </div>
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+// Reusable Card for Mobile Swiper & Tablet Grid
+function AdminCard({
+  item,
+  submitting,
+  onApprove,
+  onEditAccess,
+  onRevert,
+}: {
+  item: AdminUser;
+  submitting: boolean;
+  onApprove: () => void;
+  onEditAccess: () => void;
+  onRevert: () => void;
+}) {
+  return (
+    <div className="liquid-glass-light dark:liquid-glass-dark p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-navy-deep/10 dark:border-white/10 flex flex-col justify-between h-full min-h-[290px] shadow-lg">
+      <div className="min-w-0">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          {item.adminApproved ? (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-green-500/10 text-green-500 border border-green-500/20">
+              <CheckCircle className="w-3 h-3" /> Approved
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">
+              <XCircle className="w-3 h-3" /> Pending
+            </span>
+          )}
+
+          <button
+            onClick={onRevert}
+            disabled={submitting}
+            title="Demote to Customer Role"
+            aria-label={`Demote ${item.email} to customer`}
+            className="p-2 rounded-lg text-red-500 hover:bg-red-500/10 transition-colors"
+          >
+            <UserMinus className="w-4 h-4" />
+          </button>
+        </div>
+
+        <p className="text-sm font-bold text-navy-deep dark:text-alabaster truncate">
+          {item.email}
+        </p>
+        {item.name && (
+          <p className="text-[11px] text-slate-400 font-medium truncate mt-0.5">
+            {item.name}
+          </p>
+        )}
+
+        <div className="mt-3.5">
+          <span className="text-[10px] font-bold text-slate-400 block uppercase mb-1">
+            Assigned Workplaces ({item.workspaces?.length || 0})
+          </span>
+          {item.workspaces && item.workspaces.length > 0 ? (
+            <div className="space-y-1">
+              {item.workspaces.map((w) => (
+                <p
+                  key={w.id}
+                  className="text-xs text-slate-blue dark:text-platinum flex items-start gap-1.5 min-w-0"
+                >
+                  <MapPin className="w-3 h-3 mt-0.5 text-gold-polished shrink-0" />
+                  <span className="break-words">{w.address}</span>
+                </p>
+              ))}
+            </div>
+          ) : (
+            <span className="text-red-400 text-xs italic">No Workplaces</span>
+          )}
+        </div>
+
+        <div className="mt-3.5">
+          <span className="text-[10px] font-bold text-slate-400 block uppercase mb-1.5">
+            Permissions ({item.scopes?.length || 0})
+          </span>
+          {item.scopes && item.scopes.length > 0 ? (
+            <div className="flex flex-wrap gap-1">
+              {item.scopes.map((s) => (
+                <span
+                  key={s}
+                  className="px-2 py-0.5 rounded text-[9px] font-bold bg-navy-deep/5 dark:bg-white/5 border border-navy-deep/10 dark:border-white/10"
+                >
+                  {SCOPES[s]?.label || s}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <span className="text-red-400 text-xs italic">No Scopes Granted</span>
+          )}
+        </div>
+      </div>
+
+      <div className="pt-4 mt-4 border-t border-navy-deep/5 dark:border-white/5">
+        {!item.adminApproved ? (
+          <button
+            onClick={onApprove}
+            disabled={submitting}
+            className="w-full py-2.5 rounded-xl bg-green-500/10 text-green-500 border border-green-500/20 hover:bg-green-500/20 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5"
+          >
+            <UserCheck className="w-4 h-4" /> Approve Admin
+          </button>
+        ) : (
+          <button
+            onClick={onEditAccess}
+            disabled={submitting}
+            className="w-full py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 hover:bg-navy-deep/5 dark:hover:bg-white/5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 text-gold-polished dark:text-gold-metallic"
+          >
+            <Edit2 className="w-4 h-4" /> Manage Access
+          </button>
+        )}
+      </div>
     </div>
   );
 }

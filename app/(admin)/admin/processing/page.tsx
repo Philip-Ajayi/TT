@@ -1,22 +1,21 @@
-////app/(admin)/admin/processing/page.tsx
-
+// app/(admin)/admin/processing/page.tsx
 'use client';
 
 import React, { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Pagination } from "swiper/modules";
-import { 
-  Plus, 
-  Trash2, 
-  Edit3, 
-  Check, 
-  X, 
-  RefreshCw, 
-  AlertCircle, 
-  Clock, 
-  Percent, 
-  SlidersHorizontal 
+import {
+  Plus,
+  Trash2,
+  Edit3,
+  Check,
+  X,
+  RefreshCw,
+  AlertCircle,
+  Clock,
+  Percent,
+  SlidersHorizontal,
 } from "lucide-react";
 
 import "swiper/css";
@@ -138,7 +137,6 @@ export default function ProcessingRulesPage() {
         throw new Error(data.message || "Failed to update processing rule.");
       }
 
-      // Optimistic state update
       setRules((prev) =>
         prev.map((r) =>
           r.id === id
@@ -183,18 +181,17 @@ export default function ProcessingRulesPage() {
   };
 
   return (
-    <div className="w-full pt-32 pb-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto flex-1 flex flex-col">
-      
+    <div className="w-full pt-24 sm:pt-32 pb-16 sm:pb-24 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto flex-1 flex flex-col">
       {/* Header Section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-10">
-        <div>
-          <h1 className="text-4xl font-black uppercase tracking-tight mb-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 sm:mb-10">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black uppercase tracking-tight mb-1.5 sm:mb-2">
             Processing{" "}
             <span className="bg-gradient-to-r from-gold-polished via-gold-metallic to-gold-pastel bg-clip-text text-transparent">
               Rules
             </span>
           </h1>
-          <p className="text-slate-blue dark:text-platinum text-sm max-w-xl">
+          <p className="text-slate-blue dark:text-platinum text-xs sm:text-sm max-w-xl">
             Configure processing speed tiers, surge multipliers, and urgency costs for turnarounds.
           </p>
         </div>
@@ -204,14 +201,14 @@ export default function ProcessingRulesPage() {
             resetModalForm();
             setIsModalOpen(true);
           }}
-          className="px-6 py-3.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg hover:shadow-gold-metallic/20 transform hover:-translate-y-0.5 transition-all self-start sm:self-auto"
+          className="w-full sm:w-auto px-5 sm:px-6 py-3 sm:py-3.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg hover:shadow-gold-metallic/20 transform hover:-translate-y-0.5 transition-all shrink-0"
         >
           <Plus className="w-4 h-4" /> Add Processing Rule
         </button>
       </div>
 
       {/* Main Content Container */}
-      <div className="flex-1 w-full">
+      <div className="flex-1 w-full min-w-0">
         <AnimatePresence mode="wait">
           {loading ? (
             <motion.div
@@ -232,15 +229,17 @@ export default function ProcessingRulesPage() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0 }}
-              className="py-16 flex justify-center text-center max-w-md mx-auto"
+              className="py-12 sm:py-16 flex justify-center text-center max-w-md mx-auto"
             >
-              <div className="liquid-glass-light dark:liquid-glass-dark border border-red-500/30 p-8 rounded-3xl shadow-xl w-full">
+              <div className="liquid-glass-light dark:liquid-glass-dark border border-red-500/30 p-6 sm:p-8 rounded-3xl shadow-xl w-full">
                 <AlertCircle className="w-10 h-10 text-red-500 mx-auto mb-3" />
                 <h3 className="text-base font-bold mb-1">Failed to load rules</h3>
-                <p className="text-xs text-slate-blue dark:text-platinum mb-4 opacity-80">{error}</p>
+                <p className="text-xs text-slate-blue dark:text-platinum mb-4 opacity-80 break-words">
+                  {error}
+                </p>
                 <button
                   onClick={fetchRules}
-                  className="px-5 py-2 rounded-xl bg-gold-polished text-white text-xs font-bold uppercase tracking-wider shadow-md"
+                  className="px-5 py-2.5 rounded-xl bg-gold-polished text-white text-xs font-bold uppercase tracking-wider shadow-md"
                 >
                   Retry Query
                 </button>
@@ -252,17 +251,20 @@ export default function ProcessingRulesPage() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="py-20 text-center liquid-glass-light dark:liquid-glass-dark rounded-3xl border border-dashed border-navy-deep/10 dark:border-white/10 p-12"
+              className="py-16 sm:py-20 text-center liquid-glass-light dark:liquid-glass-dark rounded-3xl border border-dashed border-navy-deep/10 dark:border-white/10 p-8 sm:p-12"
             >
               <Clock className="w-12 h-12 text-slate-400 mx-auto mb-4 opacity-60" />
               <h3 className="text-lg font-bold mb-1 text-navy-deep dark:text-alabaster">
                 No Processing Rules Configured
               </h3>
               <p className="text-xs text-slate-blue dark:text-platinum max-w-sm mx-auto opacity-70 mb-6">
-                You haven't defined any processing timelines or urgency rates yet.
+                You haven&apos;t defined any processing timelines or urgency rates yet.
               </p>
               <button
-                onClick={() => setIsModalOpen(true)}
+                onClick={() => {
+                  resetModalForm();
+                  setIsModalOpen(true);
+                }}
                 className="px-6 py-3 rounded-xl bg-gold-polished text-white text-xs font-bold uppercase tracking-wider shadow-md"
               >
                 Create First Rule
@@ -270,20 +272,25 @@ export default function ProcessingRulesPage() {
             </motion.div>
           ) : (
             <div className="w-full space-y-8">
-
-              {/* DESKTOP DATA TABLE */}
+              {/* TABLET & DESKTOP DATA TABLE (md+) */}
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="hidden md:block w-full overflow-hidden rounded-3xl border border-navy-deep/10 dark:border-white/10 liquid-glass-light dark:liquid-glass-dark shadow-2xl"
               >
                 <div className="w-full overflow-x-auto">
-                  <table className="w-full text-left border-collapse min-w-[600px]">
+                  <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-navy-deep/10 dark:border-white/10 bg-navy-deep/[2%] dark:bg-white/[2%]">
-                        <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400">Rule Name / Urgency</th>
-                        <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400">Multiplier Rate</th>
-                        <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400 text-right">Actions</th>
+                        <th className="px-4 lg:px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                          Rule Name / Urgency
+                        </th>
+                        <th className="px-4 lg:px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400 whitespace-nowrap">
+                          Multiplier Rate
+                        </th>
+                        <th className="px-4 lg:px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400 text-right whitespace-nowrap">
+                          Actions
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -298,7 +305,7 @@ export default function ProcessingRulesPage() {
                             className="border-b border-navy-deep/5 dark:border-white/5 last:border-0 hover:bg-navy-deep/[1%] dark:hover:bg-white/[1%] transition-colors"
                           >
                             {/* Rule Name Column */}
-                            <td className="px-6 py-4 text-xs font-semibold text-navy-deep dark:text-alabaster">
+                            <td className="px-4 lg:px-6 py-4 text-xs font-semibold text-navy-deep dark:text-alabaster">
                               {isEditing ? (
                                 <input
                                   type="text"
@@ -307,15 +314,15 @@ export default function ProcessingRulesPage() {
                                   className="w-full max-w-xs px-3 py-1.5 rounded-lg border border-gold-polished dark:border-gold-metallic bg-white dark:bg-navy-deep focus:outline-none text-xs"
                                 />
                               ) : (
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
                                   <Clock className="w-4 h-4 text-gold-polished shrink-0" />
-                                  <span>{item.name}</span>
+                                  <span className="break-words">{item.name}</span>
                                 </div>
                               )}
                             </td>
 
                             {/* Multiplier Column */}
-                            <td className="px-6 py-4 text-xs font-mono text-slate-blue dark:text-platinum">
+                            <td className="px-4 lg:px-6 py-4 text-xs font-mono text-slate-blue dark:text-platinum whitespace-nowrap">
                               {isEditing ? (
                                 <input
                                   type="number"
@@ -323,10 +330,10 @@ export default function ProcessingRulesPage() {
                                   value={editMultiplier}
                                   onChange={(e) =>
                                     setEditMultiplier(
-                                      e.target.value ? parseFloat(e.target.value) : ""
+                                      e.target.value !== "" ? parseFloat(e.target.value) : ""
                                     )
                                   }
-                                  className="w-32 px-3 py-1.5 rounded-lg border border-gold-polished dark:border-gold-metallic bg-white dark:bg-navy-deep focus:outline-none text-xs"
+                                  className="w-28 lg:w-32 px-3 py-1.5 rounded-lg border border-gold-polished dark:border-gold-metallic bg-white dark:bg-navy-deep focus:outline-none text-xs"
                                 />
                               ) : (
                                 <span className="inline-flex items-center gap-1 font-bold">
@@ -337,15 +344,16 @@ export default function ProcessingRulesPage() {
                             </td>
 
                             {/* Action Buttons Column */}
-                            <td className="px-6 py-4 text-right">
+                            <td className="px-4 lg:px-6 py-4 text-right whitespace-nowrap">
                               <div className="flex items-center justify-end gap-2">
                                 {isEditing ? (
                                   <>
                                     <button
                                       onClick={() => handleSaveEdit(item.id)}
                                       disabled={savingEdit}
-                                      className="p-2 rounded-xl bg-green-500/10 text-green-500 border border-green-500/20 hover:bg-green-500/20 transition-colors"
+                                      className="p-2 rounded-xl bg-green-500/10 text-green-500 border border-green-500/20 hover:bg-green-500/20 transition-colors disabled:opacity-50"
                                       title="Save Modifications"
+                                      aria-label="Save modifications"
                                     >
                                       {savingEdit ? (
                                         <RefreshCw className="w-4 h-4 animate-spin" />
@@ -357,6 +365,7 @@ export default function ProcessingRulesPage() {
                                       onClick={cancelEditing}
                                       className="p-2 rounded-xl bg-slate-500/10 text-slate-400 border border-slate-500/20 hover:bg-slate-500/20 transition-colors"
                                       title="Cancel Edit"
+                                      aria-label="Cancel edit"
                                     >
                                       <X className="w-4 h-4" />
                                     </button>
@@ -367,6 +376,7 @@ export default function ProcessingRulesPage() {
                                       onClick={() => startEditing(item)}
                                       className="p-2 rounded-xl text-gold-polished hover:bg-gold-polished/10 transition-colors"
                                       title="Edit Processing Rule"
+                                      aria-label={`Edit ${item.name}`}
                                     >
                                       <Edit3 className="w-4 h-4" />
                                     </button>
@@ -374,6 +384,7 @@ export default function ProcessingRulesPage() {
                                       onClick={() => handleDeleteRule(item.id)}
                                       className="p-2 rounded-xl text-red-500 hover:bg-red-500/10 transition-colors"
                                       title="Delete Processing Rule"
+                                      aria-label={`Delete ${item.name}`}
                                     >
                                       <Trash2 className="w-4 h-4" />
                                     </button>
@@ -389,25 +400,31 @@ export default function ProcessingRulesPage() {
                 </div>
               </motion.div>
 
-              {/* MOBILE SWIPER CAROUSEL */}
-              <div className="block md:hidden w-full">
+              {/* MOBILE SWIPER CAROUSEL (< md) */}
+              <div className="block md:hidden w-full overflow-hidden">
                 <Swiper
                   modules={[Pagination]}
-                  spaceBetween={16}
-                  slidesPerView={1.1}
-                  centeredSlides={false}
+                  spaceBetween={12}
+                  slidesPerView={1.06}
+                  touchStartPreventDefault={false}
+                  breakpoints={{
+                    540: {
+                      slidesPerView: 1.5,
+                      spaceBetween: 16,
+                    },
+                  }}
                   pagination={{ clickable: true, dynamicBullets: true }}
-                  className="pb-12"
+                  className="!pb-10"
                 >
                   {rules.map((item) => {
                     const isEditing = editingId === item.id;
                     return (
-                      <SwiperSlide key={item.id}>
-                        <div className="liquid-glass-light dark:liquid-glass-dark p-6 rounded-3xl border border-navy-deep/10 dark:border-white/10 flex flex-col justify-between h-full min-h-[220px] shadow-lg">
-                          <div>
-                            <div className="flex items-center justify-between mb-4">
-                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase bg-gold-polished/10 text-gold-polished dark:text-gold-metallic border border-gold-polished/20">
-                                <SlidersHorizontal className="w-3.5 h-3.5" /> Urgency Tier
+                      <SwiperSlide key={item.id} className="!h-auto">
+                        <div className="liquid-glass-light dark:liquid-glass-dark p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-navy-deep/10 dark:border-white/10 flex flex-col justify-between h-full min-h-[210px] shadow-lg">
+                          <div className="min-w-0">
+                            <div className="flex items-center justify-between gap-2 mb-4">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-gold-polished/10 text-gold-polished dark:text-gold-metallic border border-gold-polished/20 shrink-0">
+                                <SlidersHorizontal className="w-3 h-3" /> Urgency Tier
                               </span>
 
                               <div className="flex items-center gap-1">
@@ -416,13 +433,19 @@ export default function ProcessingRulesPage() {
                                     <button
                                       onClick={() => handleSaveEdit(item.id)}
                                       disabled={savingEdit}
-                                      className="p-2 rounded-xl bg-green-500/10 text-green-500 transition-colors"
+                                      aria-label="Save changes"
+                                      className="p-2 rounded-xl bg-green-500/10 text-green-500 border border-green-500/20 transition-colors disabled:opacity-50"
                                     >
-                                      <Check className="w-3.5 h-3.5" />
+                                      {savingEdit ? (
+                                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                      ) : (
+                                        <Check className="w-3.5 h-3.5" />
+                                      )}
                                     </button>
                                     <button
                                       onClick={cancelEditing}
-                                      className="p-2 rounded-xl bg-slate-500/10 text-slate-400 transition-colors"
+                                      aria-label="Cancel edit"
+                                      className="p-2 rounded-xl bg-slate-500/10 text-slate-400 border border-slate-500/20 transition-colors"
                                     >
                                       <X className="w-3.5 h-3.5" />
                                     </button>
@@ -431,12 +454,14 @@ export default function ProcessingRulesPage() {
                                   <>
                                     <button
                                       onClick={() => startEditing(item)}
+                                      aria-label={`Edit ${item.name}`}
                                       className="p-2 rounded-xl text-gold-polished hover:bg-gold-polished/10 transition-colors"
                                     >
                                       <Edit3 className="w-3.5 h-3.5" />
                                     </button>
                                     <button
                                       onClick={() => handleDeleteRule(item.id)}
+                                      aria-label={`Delete ${item.name}`}
                                       className="p-2 rounded-xl text-red-500 hover:bg-red-500/10 transition-colors"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
@@ -448,30 +473,40 @@ export default function ProcessingRulesPage() {
 
                             {/* Name Edit or Display */}
                             {isEditing ? (
-                              <div className="space-y-3 mb-4">
-                                <input
-                                  type="text"
-                                  value={editName}
-                                  onChange={(e) => setEditName(e.target.value)}
-                                  placeholder="Rule Name"
-                                  className="w-full px-3 py-2 rounded-xl border border-gold-polished text-xs bg-white dark:bg-canvas-dark text-navy-deep dark:text-alabaster"
-                                />
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  value={editMultiplier}
-                                  onChange={(e) =>
-                                    setEditMultiplier(
-                                      e.target.value ? parseFloat(e.target.value) : ""
-                                    )
-                                  }
-                                  placeholder="Multiplier"
-                                  className="w-full px-3 py-2 rounded-xl border border-gold-polished text-xs bg-white dark:bg-canvas-dark text-navy-deep dark:text-alabaster"
-                                />
+                              <div className="space-y-3 mb-2">
+                                <div>
+                                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                                    Rule Name
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={editName}
+                                    onChange={(e) => setEditName(e.target.value)}
+                                    placeholder="Rule Name"
+                                    className="w-full px-3 py-2 rounded-xl border border-gold-polished text-sm sm:text-xs bg-white dark:bg-canvas-dark text-navy-deep dark:text-alabaster focus:outline-none"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                                    Multiplier
+                                  </label>
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    value={editMultiplier}
+                                    onChange={(e) =>
+                                      setEditMultiplier(
+                                        e.target.value !== "" ? parseFloat(e.target.value) : ""
+                                      )
+                                    }
+                                    placeholder="1.5"
+                                    className="w-full px-3 py-2 rounded-xl border border-gold-polished text-sm sm:text-xs font-mono bg-white dark:bg-canvas-dark text-navy-deep dark:text-alabaster focus:outline-none"
+                                  />
+                                </div>
                               </div>
                             ) : (
                               <div className="mb-4">
-                                <h3 className="text-base font-bold text-navy-deep dark:text-alabaster mb-1">
+                                <h3 className="text-base font-bold text-navy-deep dark:text-alabaster break-words">
                                   {item.name}
                                 </h3>
                               </div>
@@ -492,7 +527,6 @@ export default function ProcessingRulesPage() {
                   })}
                 </Swiper>
               </div>
-
             </div>
           )}
         </AnimatePresence>
@@ -501,7 +535,7 @@ export default function ProcessingRulesPage() {
       {/* ADD NEW RULE MODAL */}
       <AnimatePresence>
         {isModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4">
             {/* Modal Backdrop */}
             <motion.div
               initial={{ opacity: 0 }}
@@ -516,21 +550,25 @@ export default function ProcessingRulesPage() {
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative w-full max-w-lg rounded-3xl border border-navy-deep/10 dark:border-white/10 bg-white dark:bg-canvas-dark p-6 sm:p-8 shadow-2xl z-10 overflow-hidden flex flex-col"
+              className="relative w-full max-w-lg max-h-[92vh] sm:max-h-[90vh] rounded-2xl sm:rounded-3xl border border-navy-deep/10 dark:border-white/10 bg-white dark:bg-canvas-dark shadow-2xl z-10 overflow-hidden flex flex-col"
             >
-              <div className="flex items-center justify-between pb-4 border-b border-navy-deep/10 dark:border-white/10 mb-6">
-                <h3 className="text-lg font-black uppercase tracking-wide flex items-center gap-2">
-                  <Clock className="w-5 h-5 text-gold-polished" /> Create Processing Rule
+              {/* Sticky Header */}
+              <div className="flex items-center justify-between gap-3 p-4 sm:p-6 pb-3 sm:pb-4 border-b border-navy-deep/10 dark:border-white/10 shrink-0">
+                <h3 className="text-base sm:text-lg font-black uppercase tracking-wide flex items-center gap-2 min-w-0">
+                  <Clock className="w-5 h-5 text-gold-polished shrink-0" />
+                  <span className="truncate">Create Processing Rule</span>
                 </h3>
                 <button
                   onClick={() => setIsModalOpen(false)}
-                  className="p-2 rounded-xl hover:bg-navy-deep/5 dark:hover:bg-white/5 transition-colors"
+                  aria-label="Close modal"
+                  className="p-2 rounded-xl hover:bg-navy-deep/5 dark:hover:bg-white/5 transition-colors shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <form id="rule-form" onSubmit={handleCreateRule} className="space-y-4">
+              {/* Scrollable Form Body */}
+              <form id="rule-form" onSubmit={handleCreateRule} className="overflow-y-auto flex-1 p-4 sm:p-6 space-y-4">
                 <div>
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1.5">
                     Urgency Tier / Rule Name
@@ -540,7 +578,7 @@ export default function ProcessingRulesPage() {
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     placeholder="e.g. Express 24-Hour Turnaround"
-                    className="w-full px-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/40 dark:bg-navy-deep/40 text-xs text-navy-deep dark:text-alabaster focus:outline-none focus:border-gold-polished transition-all"
+                    className="w-full px-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/40 dark:bg-navy-deep/40 text-sm sm:text-xs text-navy-deep dark:text-alabaster focus:outline-none focus:border-gold-polished transition-all"
                     required
                   />
                 </div>
@@ -553,9 +591,13 @@ export default function ProcessingRulesPage() {
                     type="number"
                     step="0.01"
                     value={newMultiplier}
-                    onChange={(e) => setNewMultiplier(e.target.value ? parseFloat(e.target.value) : "")}
+                    onChange={(e) =>
+                      setNewMultiplier(
+                        e.target.value !== "" ? parseFloat(e.target.value) : ""
+                      )
+                    }
                     placeholder="1.5"
-                    className="w-full px-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/40 dark:bg-navy-deep/40 text-xs font-mono text-navy-deep dark:text-alabaster focus:outline-none focus:border-gold-polished transition-all"
+                    className="w-full px-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/40 dark:bg-navy-deep/40 text-sm sm:text-xs font-mono text-navy-deep dark:text-alabaster focus:outline-none focus:border-gold-polished transition-all"
                     required
                   />
                 </div>
@@ -563,17 +605,17 @@ export default function ProcessingRulesPage() {
                 {actionError && (
                   <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-medium flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0" />
-                    {actionError}
+                    <span className="break-words">{actionError}</span>
                   </div>
                 )}
               </form>
 
-              {/* Actions Footer */}
-              <div className="pt-6 border-t border-navy-deep/10 dark:border-white/10 flex items-center justify-end gap-3 mt-6">
+              {/* Sticky Actions Footer */}
+              <div className="p-4 sm:p-6 pt-3 sm:pt-4 border-t border-navy-deep/10 dark:border-white/10 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 shrink-0 bg-white dark:bg-canvas-dark">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-5 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-semibold uppercase hover:bg-navy-deep/5 transition-colors"
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-semibold uppercase hover:bg-navy-deep/5 transition-colors"
                 >
                   Cancel
                 </button>
@@ -581,7 +623,7 @@ export default function ProcessingRulesPage() {
                   type="submit"
                   form="rule-form"
                   disabled={submitting}
-                  className="px-6 py-2.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider shadow-md hover:opacity-90 disabled:opacity-50 transition-opacity flex items-center gap-2"
+                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider shadow-md hover:opacity-90 disabled:opacity-50 transition-opacity flex items-center justify-center gap-2"
                 >
                   {submitting && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
                   Save Processing Rule

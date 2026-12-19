@@ -1,7 +1,7 @@
-//app/(admin)/admin/cloth/new/page.tsx
+// app/(admin)/admin/cloth/new/page.tsx
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Swiper, SwiperSlide } from 'swiper/react';
@@ -26,7 +26,6 @@ import {
 
 import 'swiper/css';
 
-// TypeScript Interfaces
 interface VariantPartialServiceInput {
   name: string;
   price: number | '';
@@ -56,9 +55,9 @@ export default function CreateClothPage() {
   // --- Step 1: Basic Item Details ---
   const [name, setName] = useState<string>('');
   const [description, setDescription] = useState<string>('');
-  const [imageUrl, setImageUrl] = useState<string>(''); // fallback URL input
-  const [imageFile, setImageFile] = useState<File | null>(null); // file upload
-  const [imagePreview, setImagePreview] = useState<string | null>(null); // preview
+  const [imageUrl, setImageUrl] = useState<string>('');
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [pricingMode, setPricingMode] = useState<'standard' | 'special' | 'noservice'>('standard');
@@ -73,7 +72,28 @@ export default function CreateClothPage() {
   // --- Step 4: Individual Services ---
   const [clothPartialServices, setClothPartialServices] = useState<ClothPartialServiceInput[]>([]);
 
-  const hasBasePriceInStep1 = pricingMode === 'standard' && basePrice !== '' && Number(basePrice) > 0;
+  const hasBasePriceInStep1 =
+    pricingMode === 'standard' && basePrice !== '' && Number(basePrice) > 0;
+
+  // Keep Swiper auto-height synced when dynamic rows or pricing options toggle
+  const totalVariantServices = variants.reduce(
+    (sum, v) => sum + v.partialServices.length,
+    0
+  );
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      swiper?.updateAutoHeight(200);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [
+    swiper,
+    activeStep,
+    pricingMode,
+    variants.length,
+    totalVariantServices,
+    clothPartialServices.length,
+    imagePreview,
+  ]);
 
   const goToStep = (index: number) => {
     if (swiper) {
@@ -87,10 +107,10 @@ export default function CreateClothPage() {
     const file = e.target.files?.[0];
     if (file) {
       setImageFile(file);
-      setImageUrl(''); // clear URL fallback
+      setImageUrl('');
       const reader = new FileReader();
-      reader.onload = (e) => {
-        setImagePreview(e.target?.result as string);
+      reader.onload = (ev) => {
+        setImagePreview(ev.target?.result as string);
       };
       reader.readAsDataURL(file);
     }
@@ -110,7 +130,9 @@ export default function CreateClothPage() {
       return;
     }
     if (pricingMode === 'standard' && (basePrice === '' || Number(basePrice) <= 0)) {
-      setErrorMessage('Please enter a valid standard price or choose a different pricing option.');
+      setErrorMessage(
+        'Please enter a valid standard price or choose a different pricing option.'
+      );
       return;
     }
 
@@ -137,9 +159,13 @@ export default function CreateClothPage() {
 
   // --- Variant Handlers ---
   const addVariant = () => {
-    setVariants((prev) => [...prev, { name: '', price: '', isPriceNull: false, partialServices: [] }]);
+    setVariants((prev) => [
+      ...prev,
+      { name: '', price: '', isPriceNull: false, partialServices: [] },
+    ]);
   };
-  const removeVariant = (index: number) => setVariants((prev) => prev.filter((_, i) => i !== index));
+  const removeVariant = (index: number) =>
+    setVariants((prev) => prev.filter((_, i) => i !== index));
   const updateVariant = (index: number, field: keyof VariantInput, value: any) =>
     setVariants((prev) => {
       const updated = [...prev];
@@ -149,30 +175,53 @@ export default function CreateClothPage() {
   const addVariantPartialService = (variantIndex: number) =>
     setVariants((prev) => {
       const updated = [...prev];
-      updated[variantIndex].partialServices.push({ name: '', price: '', isSpecialOrder: false });
+      updated[variantIndex] = {
+        ...updated[variantIndex],
+        partialServices: [
+          ...updated[variantIndex].partialServices,
+          { name: '', price: '', isSpecialOrder: false },
+        ],
+      };
       return updated;
     });
   const removeVariantPartialService = (variantIndex: number, vpsIndex: number) =>
     setVariants((prev) => {
       const updated = [...prev];
-      updated[variantIndex].partialServices = updated[variantIndex].partialServices.filter((_, i) => i !== vpsIndex);
+      updated[variantIndex] = {
+        ...updated[variantIndex],
+        partialServices: updated[variantIndex].partialServices.filter(
+          (_, i) => i !== vpsIndex
+        ),
+      };
       return updated;
     });
-  const updateVariantPartialService = (variantIndex: number, vpsIndex: number, field: keyof VariantPartialServiceInput, value: any) =>
+  const updateVariantPartialService = (
+    variantIndex: number,
+    vpsIndex: number,
+    field: keyof VariantPartialServiceInput,
+    value: any
+  ) =>
     setVariants((prev) => {
       const updated = [...prev];
-      updated[variantIndex].partialServices[vpsIndex] = {
-        ...updated[variantIndex].partialServices[vpsIndex],
-        [field]: value,
-      };
+      const services = [...updated[variantIndex].partialServices];
+      services[vpsIndex] = { ...services[vpsIndex], [field]: value };
+      updated[variantIndex] = { ...updated[variantIndex], partialServices: services };
       return updated;
     });
 
   // --- Cloth Partial Service Handlers ---
   const addClothPartialService = () =>
-    setClothPartialServices((prev) => [...prev, { name: '', price: '', isSpecialOrder: false }]);
-  const removeClothPartialService = (index: number) => setClothPartialServices((prev) => prev.filter((_, i) => i !== index));
-  const updateClothPartialService = (index: number, field: keyof ClothPartialServiceInput, value: any) =>
+    setClothPartialServices((prev) => [
+      ...prev,
+      { name: '', price: '', isSpecialOrder: false },
+    ]);
+  const removeClothPartialService = (index: number) =>
+    setClothPartialServices((prev) => prev.filter((_, i) => i !== index));
+  const updateClothPartialService = (
+    index: number,
+    field: keyof ClothPartialServiceInput,
+    value: any
+  ) =>
     setClothPartialServices((prev) => {
       const updated = [...prev];
       updated[index] = { ...updated[index], [field]: value };
@@ -194,21 +243,26 @@ export default function CreateClothPage() {
         partialServices: chosenPath === 'partial' ? clothPartialServices : [],
       };
 
-      // Validate complex structures before sending
       if (chosenPath === 'variant') {
         if (variants.length === 0) throw new Error('Please add at least one type option.');
         for (const v of variants) {
           if (!v.name.trim()) throw new Error('All type options must have a name.');
           if (!v.isPriceNull && (v.price === '' || v.price === null))
-            throw new Error(`The type "${v.name}" needs a price unless marked as custom quote.`);
+            throw new Error(
+              `The type "${v.name}" needs a price unless marked as custom quote.`
+            );
           for (const vps of v.partialServices) {
-            if (!vps.name.trim()) throw new Error('Each extra service under a type must have a name.');
+            if (!vps.name.trim())
+              throw new Error('Each extra service under a type must have a name.');
             if (!vps.isSpecialOrder && (vps.price === '' || vps.price === null))
-              throw new Error(`Extra service "${vps.name}" under type "${v.name}" requires a price.`);
+              throw new Error(
+                `Extra service "${vps.name}" under type "${v.name}" requires a price.`
+              );
           }
         }
       } else if (chosenPath === 'partial') {
-        if (clothPartialServices.length === 0) throw new Error('Please add at least one individual service.');
+        if (clothPartialServices.length === 0)
+          throw new Error('Please add at least one individual service.');
         for (const s of clothPartialServices) {
           if (!s.name.trim()) throw new Error('Each individual service must have a name.');
           if (!s.isSpecialOrder && (s.price === '' || s.price === null))
@@ -219,49 +273,57 @@ export default function CreateClothPage() {
       let res: Response;
 
       if (imageFile) {
-        // ----- Multipart upload -----
         const formData = new FormData();
         formData.append('name', payload.name);
         if (payload.description) formData.append('description', payload.description);
         formData.append('basePrice', String(payload.basePrice ?? ''));
         formData.append('isPriceNull', String(payload.isPriceNull));
-        formData.append('variants', JSON.stringify(payload.variants.map(v => ({
-          name: v.name.trim(),
-          price: v.isPriceNull ? null : Number(v.price),
-          isPriceNull: v.isPriceNull,
-          partialServices: v.partialServices.map(vps => ({
-            name: vps.name.trim(),
-            price: vps.isSpecialOrder ? null : Number(vps.price),
-          })),
-        }))));
-        formData.append('partialServices', JSON.stringify(payload.partialServices.map(s => ({
-          name: s.name.trim(),
-          price: s.isSpecialOrder ? null : Number(s.price),
-        }))));
+        formData.append(
+          'variants',
+          JSON.stringify(
+            payload.variants.map((v) => ({
+              name: v.name.trim(),
+              price: v.isPriceNull ? null : Number(v.price),
+              isPriceNull: v.isPriceNull,
+              partialServices: v.partialServices.map((vps) => ({
+                name: vps.name.trim(),
+                price: vps.isSpecialOrder ? null : Number(vps.price),
+              })),
+            }))
+          )
+        );
+        formData.append(
+          'partialServices',
+          JSON.stringify(
+            payload.partialServices.map((s) => ({
+              name: s.name.trim(),
+              price: s.isSpecialOrder ? null : Number(s.price),
+            }))
+          )
+        );
         formData.append('image', imageFile);
 
         res = await fetch('/api/cloth', {
           method: 'POST',
-          body: formData, // no Content-Type header – browser sets it
+          body: formData,
         });
       } else {
-        // ----- JSON fallback (with optional imageUrl) -----
         const body: any = {
           name: payload.name,
           description: payload.description,
           imageUrl: imageUrl.trim() || undefined,
           basePrice: payload.basePrice,
           isPriceNull: payload.isPriceNull,
-          variants: payload.variants.map(v => ({
+          variants: payload.variants.map((v) => ({
             name: v.name.trim(),
             price: v.isPriceNull ? null : Number(v.price),
             isPriceNull: v.isPriceNull,
-            partialServices: v.partialServices.map(vps => ({
+            partialServices: v.partialServices.map((vps) => ({
               name: vps.name.trim(),
               price: vps.isSpecialOrder ? null : Number(vps.price),
             })),
           })),
-          partialServices: payload.partialServices.map(s => ({
+          partialServices: payload.partialServices.map((s) => ({
             name: s.name.trim(),
             price: s.isSpecialOrder ? null : Number(s.price),
           })),
@@ -286,13 +348,13 @@ export default function CreateClothPage() {
   };
 
   return (
-    <div className="w-full pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto flex-1 flex flex-col justify-center">
+    <div className="w-full pt-24 sm:pt-28 pb-16 sm:pb-20 px-3 sm:px-6 lg:px-8 max-w-5xl mx-auto flex-1 flex flex-col justify-center">
       {/* Title */}
-      <div className="text-center mb-10">
+      <div className="text-center mb-8 sm:mb-10">
         <span className="px-3 py-1 text-[10px] font-black uppercase tracking-widest bg-gold-polished/10 dark:bg-gold-metallic/10 text-gold-polished dark:text-gold-metallic rounded-full border border-gold-polished/20 mb-3 inline-block">
           Add New Item
         </span>
-        <h1 className="text-3xl sm:text-4xl font-black uppercase tracking-tight">
+        <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black uppercase tracking-tight">
           Create New Laundry{' '}
           <span className="bg-gradient-to-r from-gold-polished via-gold-metallic to-gold-pastel bg-clip-text text-transparent">
             Item
@@ -304,8 +366,8 @@ export default function CreateClothPage() {
       </div>
 
       {/* Progress Bar */}
-      <div className="mb-8 w-full max-w-xl mx-auto flex items-center justify-between relative px-4">
-        <div className="absolute top-1/2 left-0 right-0 h-0.5 bg-navy-deep/10 dark:bg-white/10 -translate-y-1/2 z-0" />
+      <div className="mb-6 sm:mb-8 w-full max-w-xl mx-auto flex items-start justify-between relative px-2 sm:px-4">
+        <div className="absolute top-5 left-10 right-10 sm:left-12 sm:right-12 h-0.5 bg-navy-deep/10 dark:bg-white/10 z-0" />
         {[
           { label: 'Item Info', icon: Shirt },
           { label: 'Pricing Plan', icon: Layers },
@@ -315,19 +377,26 @@ export default function CreateClothPage() {
           const isActive = activeStep === idx || (activeStep === 3 && idx === 2);
           const isDone = activeStep > idx;
           return (
-            <div key={idx} className="relative z-10 flex flex-col items-center gap-1.5">
+            <div
+              key={idx}
+              className="relative z-10 flex flex-col items-center gap-1.5 flex-1 min-w-0"
+            >
               <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs transition-all duration-300 ${
+                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center font-bold text-xs transition-all duration-300 ${
                   isActive
-                    ? 'bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark shadow-lg shadow-gold-metallic/20 scale-110'
+                    ? 'bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark shadow-lg shadow-gold-metallic/20 scale-105 sm:scale-110'
                     : isDone
                     ? 'bg-green-500 text-white'
                     : 'bg-white dark:bg-canvas-dark border border-navy-deep/10 dark:border-white/10 text-slate-400'
                 }`}
               >
-                {isDone ? <Check className="w-5 h-5" /> : <Icon className="w-4 h-4" />}
+                {isDone ? <Check className="w-4 h-4 sm:w-5 sm:h-5" /> : <Icon className="w-4 h-4" />}
               </div>
-              <span className={`text-[10px] font-bold uppercase tracking-wider ${isActive ? 'text-gold-polished dark:text-gold-metallic' : 'text-slate-400'}`}>
+              <span
+                className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-center leading-tight px-1 ${
+                  isActive ? 'text-gold-polished dark:text-gold-metallic' : 'text-slate-400'
+                }`}
+              >
                 {step.label}
               </span>
             </div>
@@ -342,31 +411,38 @@ export default function CreateClothPage() {
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="mb-6 p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs font-semibold flex items-center gap-3 max-w-3xl mx-auto w-full"
+            className="mb-5 sm:mb-6 p-3.5 sm:p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs font-semibold flex items-start sm:items-center gap-2.5 sm:gap-3 max-w-3xl mx-auto w-full"
           >
-            <AlertCircle className="w-5 h-5 shrink-0" />
-            <span>{errorMessage}</span>
+            <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 mt-0.5 sm:mt-0" />
+            <span className="break-words">{errorMessage}</span>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Form Container */}
-      <div className="w-full rounded-3xl border border-navy-deep/10 dark:border-white/10 liquid-glass-light dark:liquid-glass-dark p-6 sm:p-10 shadow-2xl relative overflow-hidden">
-        <Swiper onSwiper={setSwiper} allowTouchMove={false} spaceBetween={40} slidesPerView={1} className="w-full">
+      <div className="w-full rounded-2xl sm:rounded-3xl border border-navy-deep/10 dark:border-white/10 liquid-glass-light dark:liquid-glass-dark p-4 sm:p-6 md:p-10 shadow-2xl relative overflow-hidden">
+        <Swiper
+          onSwiper={setSwiper}
+          allowTouchMove={false}
+          autoHeight={true}
+          spaceBetween={32}
+          slidesPerView={1}
+          className="w-full"
+        >
           {/* ====== STEP 1: ITEM DETAILS ====== */}
           <SwiperSlide>
-            <div className="flex flex-col gap-6">
-              <div className="border-b border-navy-deep/10 dark:border-white/10 pb-4">
-                <h2 className="text-xl font-bold flex items-center gap-2">
-                  <Shirt className="w-5 h-5 text-gold-polished dark:text-gold-metallic" />
-                  Step 1: Item Details & Pricing Setup
+            <div className="flex flex-col gap-5 sm:gap-6">
+              <div className="border-b border-navy-deep/10 dark:border-white/10 pb-3.5 sm:pb-4">
+                <h2 className="text-lg sm:text-xl font-bold flex items-center gap-2">
+                  <Shirt className="w-5 h-5 text-gold-polished dark:text-gold-metallic shrink-0" />
+                  <span>Step 1: Item Details &amp; Pricing Setup</span>
                 </h2>
                 <p className="text-xs text-slate-blue dark:text-platinum opacity-80 mt-1">
                   Provide the basic information for this laundry item and decide how pricing works.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
                 {/* Name */}
                 <div className="flex flex-col gap-1.5 sm:col-span-2">
                   <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
@@ -377,7 +453,7 @@ export default function CreateClothPage() {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Traditional Agbada 3-Piece, Tuxedo Suit, Silk Dress"
-                    className="w-full px-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/40 text-sm focus:outline-none focus:border-gold-polished transition-all"
+                    className="w-full px-3.5 sm:px-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/40 text-sm focus:outline-none focus:border-gold-polished transition-all"
                   />
                 </div>
 
@@ -391,20 +467,20 @@ export default function CreateClothPage() {
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="Special care notes, handling instructions..."
-                    className="w-full px-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/40 text-sm focus:outline-none focus:border-gold-polished transition-all resize-none"
+                    className="w-full px-3.5 sm:px-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/40 text-sm focus:outline-none focus:border-gold-polished transition-all resize-none"
                   />
                 </div>
 
                 {/* Image Section */}
                 <div className="flex flex-col gap-2 sm:col-span-2">
                   <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-1">
-                    <ImageIcon className="w-3.5 h-3.5 text-gold-polished" /> Item Image (Optional)
+                    <ImageIcon className="w-3.5 h-3.5 text-gold-polished shrink-0" /> Item Image (Optional)
                   </label>
-                  
-                  <div className="flex flex-col sm:flex-row gap-4">
+
+                  <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
                     {/* Upload Box */}
                     <div
-                      className={`relative flex-1 border-2 border-dashed rounded-2xl p-6 flex flex-col items-center justify-center cursor-pointer transition-all ${
+                      className={`relative flex-1 border-2 border-dashed rounded-2xl p-4 sm:p-6 flex flex-col items-center justify-center text-center cursor-pointer transition-all ${
                         imageFile
                           ? 'border-green-500 bg-green-50/20'
                           : 'border-navy-deep/20 dark:border-white/20 hover:border-gold-polished hover:bg-navy-deep/5 dark:hover:bg-white/5'
@@ -416,10 +492,11 @@ export default function CreateClothPage() {
                           <img
                             src={imagePreview}
                             alt="Preview"
-                            className="w-full max-h-32 object-contain rounded-lg"
+                            className="w-full max-h-36 object-contain rounded-lg"
                           />
                           <button
                             type="button"
+                            aria-label="Remove image"
                             onClick={(e) => {
                               e.stopPropagation();
                               clearFile();
@@ -433,7 +510,8 @@ export default function CreateClothPage() {
                         <>
                           <UploadCloud className="w-8 h-8 text-slate-400 mb-2" />
                           <p className="text-xs font-medium text-slate-400">
-                            Drop your image here or <span className="text-gold-polished underline">browse</span>
+                            Drop your image here or{' '}
+                            <span className="text-gold-polished underline">browse</span>
                           </p>
                           <p className="text-[10px] text-slate-400 opacity-70 mt-1">
                             PNG, JPG, WEBP (max 5MB)
@@ -451,7 +529,7 @@ export default function CreateClothPage() {
 
                     {/* URL Fallback */}
                     {!imageFile && (
-                      <div className="flex-1 flex flex-col gap-1.5">
+                      <div className="flex-1 flex flex-col gap-1.5 justify-center">
                         <label className="text-[10px] font-semibold text-slate-400 uppercase">
                           Or paste an image URL
                         </label>
@@ -460,7 +538,7 @@ export default function CreateClothPage() {
                           value={imageUrl}
                           onChange={(e) => setImageUrl(e.target.value)}
                           placeholder="https://images.unsplash.com/photo-..."
-                          className="w-full px-4 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/40 text-xs focus:outline-none focus:border-gold-polished transition-all"
+                          className="w-full px-3.5 sm:px-4 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/40 text-sm sm:text-xs focus:outline-none focus:border-gold-polished transition-all"
                         />
                       </div>
                     )}
@@ -468,11 +546,11 @@ export default function CreateClothPage() {
                 </div>
 
                 {/* Pricing Mode */}
-                <div className="flex flex-col gap-2 sm:col-span-2 mt-2">
+                <div className="flex flex-col gap-2 sm:col-span-2 mt-1">
                   <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
                     Pricing Type
                   </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <button
                       type="button"
                       onClick={() => setPricingMode('standard')}
@@ -544,9 +622,11 @@ export default function CreateClothPage() {
                       min="0"
                       step="0.01"
                       value={basePrice}
-                      onChange={(e) => setBasePrice(e.target.value === '' ? '' : Number(e.target.value))}
+                      onChange={(e) =>
+                        setBasePrice(e.target.value === '' ? '' : Number(e.target.value))
+                      }
                       placeholder="e.g. 2500"
-                      className="w-full px-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/40 text-sm font-bold focus:outline-none focus:border-gold-polished transition-all"
+                      className="w-full px-3.5 sm:px-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/40 text-sm font-bold focus:outline-none focus:border-gold-polished transition-all"
                     />
                   </motion.div>
                 )}
@@ -556,9 +636,9 @@ export default function CreateClothPage() {
                 <button
                   type="button"
                   onClick={handleStep1Next}
-                  className="px-8 py-3.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-all flex items-center gap-2 shadow-lg"
+                  className="w-full sm:w-auto px-6 sm:px-8 py-3.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-all flex items-center justify-center gap-2 shadow-lg"
                 >
-                  Continue to Pricing Plan <ArrowRight className="w-4 h-4" />
+                  Continue to Pricing Plan <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
               </div>
             </div>
@@ -566,11 +646,11 @@ export default function CreateClothPage() {
 
           {/* ====== STEP 2: PATHWAY SELECTION ====== */}
           <SwiperSlide>
-            <div className="flex flex-col gap-6">
-              <div className="border-b border-navy-deep/10 dark:border-white/10 pb-4">
-                <h2 className="text-xl font-bold flex items-center gap-2">
-                  <Layers className="w-5 h-5 text-gold-polished dark:text-gold-metallic" />
-                  Step 2: Pricing & Options Setup
+            <div className="flex flex-col gap-5 sm:gap-6">
+              <div className="border-b border-navy-deep/10 dark:border-white/10 pb-3.5 sm:pb-4">
+                <h2 className="text-lg sm:text-xl font-bold flex items-center gap-2">
+                  <Layers className="w-5 h-5 text-gold-polished dark:text-gold-metallic shrink-0" />
+                  <span>Step 2: Pricing &amp; Options Setup</span>
                 </h2>
                 <p className="text-xs text-slate-blue dark:text-platinum opacity-80 mt-1">
                   Choose how customers will order this item — with types, extra services, or as is.
@@ -578,22 +658,23 @@ export default function CreateClothPage() {
               </div>
 
               {hasBasePriceInStep1 && (
-                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-500 text-xs flex items-center gap-2.5">
-                  <HelpCircle className="w-4 h-4 shrink-0" />
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-500 text-xs flex items-start sm:items-center gap-2.5">
+                  <HelpCircle className="w-4 h-4 shrink-0 mt-0.5 sm:mt-0" />
                   <span>
-                    Because you entered a <b>standard price</b> earlier, this item can only have individual extra services. Types are not available.
+                    Because you entered a <b>standard price</b> earlier, this item can only have
+                    individual extra services. Types are not available.
                   </span>
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
                 {/* Submit Now */}
                 <button
                   type="button"
                   onClick={() => setChosenPath('submit')}
-                  className={`p-5 rounded-2xl border text-left flex flex-col justify-between transition-all ${
+                  className={`p-4 sm:p-5 rounded-2xl border text-left flex flex-col justify-between transition-all ${
                     chosenPath === 'submit'
-                      ? 'border-gold-polished dark:border-gold-metallic bg-gold-polished/10 dark:bg-gold-metallic/10 shadow-lg scale-[1.02]'
+                      ? 'border-gold-polished dark:border-gold-metallic bg-gold-polished/10 dark:bg-gold-metallic/10 shadow-lg md:scale-[1.02]'
                       : 'border-navy-deep/10 dark:border-white/10 hover:bg-navy-deep/5 dark:hover:bg-white/5'
                   }`}
                 >
@@ -616,11 +697,11 @@ export default function CreateClothPage() {
                   type="button"
                   disabled={hasBasePriceInStep1}
                   onClick={() => setChosenPath('variant')}
-                  className={`p-5 rounded-2xl border text-left flex flex-col justify-between transition-all ${
+                  className={`p-4 sm:p-5 rounded-2xl border text-left flex flex-col justify-between transition-all ${
                     hasBasePriceInStep1
                       ? 'opacity-40 cursor-not-allowed border-dashed border-slate-300'
                       : chosenPath === 'variant'
-                      ? 'border-gold-polished dark:border-gold-metallic bg-gold-polished/10 dark:bg-gold-metallic/10 shadow-lg scale-[1.02]'
+                      ? 'border-gold-polished dark:border-gold-metallic bg-gold-polished/10 dark:bg-gold-metallic/10 shadow-lg md:scale-[1.02]'
                       : 'border-navy-deep/10 dark:border-white/10 hover:bg-navy-deep/5 dark:hover:bg-white/5'
                   }`}
                 >
@@ -642,9 +723,9 @@ export default function CreateClothPage() {
                 <button
                   type="button"
                   onClick={() => setChosenPath('partial')}
-                  className={`p-5 rounded-2xl border text-left flex flex-col justify-between transition-all ${
+                  className={`p-4 sm:p-5 rounded-2xl border text-left flex flex-col justify-between transition-all ${
                     chosenPath === 'partial'
-                      ? 'border-gold-polished dark:border-gold-metallic bg-gold-polished/10 dark:bg-gold-metallic/10 shadow-lg scale-[1.02]'
+                      ? 'border-gold-polished dark:border-gold-metallic bg-gold-polished/10 dark:bg-gold-metallic/10 shadow-lg md:scale-[1.02]'
                       : 'border-navy-deep/10 dark:border-white/10 hover:bg-navy-deep/5 dark:hover:bg-white/5'
                   }`}
                 >
@@ -663,25 +744,31 @@ export default function CreateClothPage() {
                 </button>
               </div>
 
-              <div className="flex items-center justify-between pt-6 border-t border-navy-deep/10 dark:border-white/10">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-5 sm:pt-6 border-t border-navy-deep/10 dark:border-white/10">
                 <button
                   type="button"
                   onClick={() => goToStep(0)}
-                  className="px-6 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-bold uppercase tracking-wider hover:bg-navy-deep/5 dark:hover:bg-white/5 transition-all flex items-center gap-2"
+                  className="w-full sm:w-auto px-6 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-bold uppercase tracking-wider hover:bg-navy-deep/5 dark:hover:bg-white/5 transition-all flex items-center justify-center gap-2"
                 >
-                  <ArrowLeft className="w-4 h-4" /> Back
+                  <ArrowLeft className="w-4 h-4 shrink-0" /> Back
                 </button>
 
                 <button
                   type="button"
                   disabled={isSubmitting}
                   onClick={handleStep2Next}
-                  className="px-8 py-3.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-all flex items-center gap-2 shadow-lg disabled:opacity-50"
+                  className="w-full sm:w-auto px-6 sm:px-8 py-3.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-all flex items-center justify-center gap-2 shadow-lg disabled:opacity-50"
                 >
                   {chosenPath === 'submit' ? (
-                    isSubmitting ? 'Saving...' : 'Finish & Save Item'
+                    isSubmitting ? (
+                      'Saving...'
+                    ) : (
+                      'Finish & Save Item'
+                    )
                   ) : (
-                    <>Continue to Next Step <ArrowRight className="w-4 h-4" /></>
+                    <>
+                      Continue to Next Step <ArrowRight className="w-4 h-4 shrink-0" />
+                    </>
                   )}
                 </button>
               </div>
@@ -690,12 +777,12 @@ export default function CreateClothPage() {
 
           {/* ====== STEP 3: TYPES BUILDER ====== */}
           <SwiperSlide>
-            <div className="flex flex-col gap-6">
-              <div className="border-b border-navy-deep/10 dark:border-white/10 pb-4 flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl font-bold flex items-center gap-2">
-                    <Layers className="w-5 h-5 text-purple-400" />
-                    Step 3: Define Types & Their Services
+            <div className="flex flex-col gap-5 sm:gap-6">
+              <div className="border-b border-navy-deep/10 dark:border-white/10 pb-3.5 sm:pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-lg sm:text-xl font-bold flex items-center gap-2">
+                    <Layers className="w-5 h-5 text-purple-400 shrink-0" />
+                    <span>Step 3: Define Types &amp; Their Services</span>
                   </h2>
                   <p className="text-xs text-slate-blue dark:text-platinum opacity-80 mt-1">
                     Add each type with its own pricing, plus optional extra services under that type.
@@ -704,17 +791,17 @@ export default function CreateClothPage() {
                 <button
                   type="button"
                   onClick={addVariant}
-                  className="px-4 py-2 rounded-xl bg-purple-500/20 text-purple-400 hover:bg-purple-500/30 text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5"
+                  className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl bg-purple-500/20 text-purple-400 hover:bg-purple-500/30 text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shrink-0"
                 >
-                  <Plus className="w-4 h-4" /> Add Type
+                  <Plus className="w-4 h-4 shrink-0" /> Add Type
                 </button>
               </div>
 
-              <div className="flex flex-col gap-6 max-h-[50vh] overflow-y-auto pr-2 custom-scrollbar">
+              <div className="flex flex-col gap-4 sm:gap-6 max-h-[55vh] sm:max-h-[50vh] overflow-y-auto pr-1 sm:pr-2 custom-scrollbar">
                 {variants.map((variant, vIdx) => (
                   <div
                     key={vIdx}
-                    className="p-5 rounded-2xl border border-navy-deep/10 dark:border-white/10 bg-white/30 dark:bg-navy-deep/30 flex flex-col gap-4 relative group"
+                    className="p-3.5 sm:p-5 rounded-2xl border border-navy-deep/10 dark:border-white/10 bg-white/30 dark:bg-navy-deep/30 flex flex-col gap-4 relative"
                   >
                     <div className="flex items-center justify-between gap-4">
                       <span className="text-[10px] font-black uppercase tracking-widest text-purple-400">
@@ -722,6 +809,7 @@ export default function CreateClothPage() {
                       </span>
                       <button
                         type="button"
+                        aria-label={`Remove type ${vIdx + 1}`}
                         onClick={() => removeVariant(vIdx)}
                         className="text-slate-400 hover:text-red-500 transition-colors p-1"
                       >
@@ -729,7 +817,7 @@ export default function CreateClothPage() {
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                       <div className="flex flex-col gap-1.5">
                         <label className="text-[10px] font-bold text-slate-400 uppercase">
                           Type Name *
@@ -739,11 +827,11 @@ export default function CreateClothPage() {
                           value={variant.name}
                           onChange={(e) => updateVariant(vIdx, 'name', e.target.value)}
                           placeholder="e.g. Silk Material, Heavy Cotton, Short Sleeve"
-                          className="w-full px-4 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/60 dark:bg-navy-deep/60 text-xs font-medium focus:outline-none focus:border-purple-400"
+                          className="w-full px-3.5 sm:px-4 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/60 dark:bg-navy-deep/60 text-sm sm:text-xs font-medium focus:outline-none focus:border-purple-400"
                         />
                       </div>
                       <div className="flex flex-col gap-1.5">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
                           <label className="text-[10px] font-bold text-slate-400 uppercase">
                             Price (₦) *
                           </label>
@@ -751,7 +839,9 @@ export default function CreateClothPage() {
                             <input
                               type="checkbox"
                               checked={variant.isPriceNull}
-                              onChange={(e) => updateVariant(vIdx, 'isPriceNull', e.target.checked)}
+                              onChange={(e) =>
+                                updateVariant(vIdx, 'isPriceNull', e.target.checked)
+                              }
                               className="rounded border-navy-deep/20 text-purple-500 focus:ring-purple-400"
                             />
                             Custom Quote
@@ -762,24 +852,28 @@ export default function CreateClothPage() {
                           disabled={variant.isPriceNull}
                           value={variant.isPriceNull ? '' : variant.price}
                           onChange={(e) =>
-                            updateVariant(vIdx, 'price', e.target.value === '' ? '' : Number(e.target.value))
+                            updateVariant(
+                              vIdx,
+                              'price',
+                              e.target.value === '' ? '' : Number(e.target.value)
+                            )
                           }
                           placeholder={variant.isPriceNull ? 'Price after inspection' : 'e.g. 1500'}
-                          className="w-full px-4 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/60 dark:bg-navy-deep/60 text-xs font-medium focus:outline-none focus:border-purple-400 disabled:opacity-50"
+                          className="w-full px-3.5 sm:px-4 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/60 dark:bg-navy-deep/60 text-sm sm:text-xs font-medium focus:outline-none focus:border-purple-400 disabled:opacity-50"
                         />
                       </div>
                     </div>
 
                     {/* Extra services for this variant */}
-                    <div className="mt-2 border-t border-navy-deep/10 dark:border-white/10 pt-3">
-                      <div className="flex items-center justify-between mb-2">
+                    <div className="mt-1 border-t border-navy-deep/10 dark:border-white/10 pt-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 mb-2.5">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                           Extra Services for this Type (Optional)
                         </span>
                         <button
                           type="button"
                           onClick={() => addVariantPartialService(vIdx)}
-                          className="text-[10px] font-bold uppercase text-purple-400 hover:underline flex items-center gap-1"
+                          className="self-start sm:self-auto text-[10px] font-bold uppercase text-purple-400 hover:underline flex items-center gap-1"
                         >
                           <Plus className="w-3 h-3" /> Add Service
                         </button>
@@ -788,41 +882,58 @@ export default function CreateClothPage() {
                         {variant.partialServices.map((vps, vpsIdx) => (
                           <div
                             key={vpsIdx}
-                            className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white/40 dark:bg-navy-deep/40 p-2.5 rounded-xl border border-navy-deep/5 dark:border-white/5"
+                            className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center bg-white/40 dark:bg-navy-deep/40 p-2.5 rounded-xl border border-navy-deep/5 dark:border-white/5"
                           >
                             <input
                               type="text"
                               value={vps.name}
-                              onChange={(e) => updateVariantPartialService(vIdx, vpsIdx, 'name', e.target.value)}
+                              onChange={(e) =>
+                                updateVariantPartialService(vIdx, vpsIdx, 'name', e.target.value)
+                              }
                               placeholder="Service name (e.g. Ironing only)"
-                              className="sm:col-span-6 px-3 py-1.5 rounded-lg border border-navy-deep/10 dark:border-white/10 bg-transparent text-xs focus:outline-none focus:border-purple-400"
+                              className="w-full md:col-span-6 px-3 py-2 md:py-1.5 rounded-lg border border-navy-deep/10 dark:border-white/10 bg-transparent text-sm md:text-xs focus:outline-none focus:border-purple-400"
                             />
                             <input
                               type="number"
                               disabled={vps.isSpecialOrder}
                               value={vps.isSpecialOrder ? '' : vps.price}
                               onChange={(e) =>
-                                updateVariantPartialService(vIdx, vpsIdx, 'price', e.target.value === '' ? '' : Number(e.target.value))
+                                updateVariantPartialService(
+                                  vIdx,
+                                  vpsIdx,
+                                  'price',
+                                  e.target.value === '' ? '' : Number(e.target.value)
+                                )
                               }
                               placeholder={vps.isSpecialOrder ? 'Custom Quote' : 'Price'}
-                              className="sm:col-span-3 px-3 py-1.5 rounded-lg border border-navy-deep/10 dark:border-white/10 bg-transparent text-xs focus:outline-none focus:border-purple-400 disabled:opacity-50"
+                              className="w-full md:col-span-3 px-3 py-2 md:py-1.5 rounded-lg border border-navy-deep/10 dark:border-white/10 bg-transparent text-sm md:text-xs focus:outline-none focus:border-purple-400 disabled:opacity-50"
                             />
-                            <label className="sm:col-span-2 flex items-center gap-1 text-[9px] font-semibold text-slate-400 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={vps.isSpecialOrder}
-                                onChange={(e) => updateVariantPartialService(vIdx, vpsIdx, 'isSpecialOrder', e.target.checked)}
-                                className="rounded text-purple-500 text-[10px]"
-                              />
-                              Quote
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => removeVariantPartialService(vIdx, vpsIdx)}
-                              className="sm:col-span-1 text-slate-400 hover:text-red-500 justify-self-end p-1"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <div className="flex items-center justify-between md:contents">
+                              <label className="md:col-span-2 flex items-center gap-1.5 text-[10px] md:text-[9px] font-semibold text-slate-400 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={vps.isSpecialOrder}
+                                  onChange={(e) =>
+                                    updateVariantPartialService(
+                                      vIdx,
+                                      vpsIdx,
+                                      'isSpecialOrder',
+                                      e.target.checked
+                                    )
+                                  }
+                                  className="rounded text-purple-500"
+                                />
+                                Quote
+                              </label>
+                              <button
+                                type="button"
+                                aria-label="Remove extra service"
+                                onClick={() => removeVariantPartialService(vIdx, vpsIdx)}
+                                className="md:col-span-1 text-slate-400 hover:text-red-500 md:justify-self-end p-1.5 md:p-1"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -831,19 +942,19 @@ export default function CreateClothPage() {
                 ))}
               </div>
 
-              <div className="flex items-center justify-between pt-6 border-t border-navy-deep/10 dark:border-white/10">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-5 sm:pt-6 border-t border-navy-deep/10 dark:border-white/10">
                 <button
                   type="button"
                   onClick={() => goToStep(1)}
-                  className="px-6 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-bold uppercase tracking-wider hover:bg-navy-deep/5 dark:hover:bg-white/5 transition-all flex items-center gap-2"
+                  className="w-full sm:w-auto px-6 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-bold uppercase tracking-wider hover:bg-navy-deep/5 dark:hover:bg-white/5 transition-all flex items-center justify-center gap-2"
                 >
-                  <ArrowLeft className="w-4 h-4" /> Back
+                  <ArrowLeft className="w-4 h-4 shrink-0" /> Back
                 </button>
                 <button
                   type="button"
                   disabled={isSubmitting}
                   onClick={handleSubmit}
-                  className="px-8 py-3.5 rounded-xl bg-purple-500 text-white text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-all flex items-center gap-2 shadow-lg disabled:opacity-50"
+                  className="w-full sm:w-auto px-6 sm:px-8 py-3.5 rounded-xl bg-purple-500 text-white text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-all flex items-center justify-center gap-2 shadow-lg disabled:opacity-50"
                 >
                   {isSubmitting ? 'Saving Item...' : 'Finish & Save Item'}
                 </button>
@@ -853,12 +964,12 @@ export default function CreateClothPage() {
 
           {/* ====== STEP 4: INDIVIDUAL SERVICES BUILDER ====== */}
           <SwiperSlide>
-            <div className="flex flex-col gap-6">
-              <div className="border-b border-navy-deep/10 dark:border-white/10 pb-4 flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl font-bold flex items-center gap-2">
-                    <Wrench className="w-5 h-5 text-blue-400" />
-                    Step 4: Individual Services
+            <div className="flex flex-col gap-5 sm:gap-6">
+              <div className="border-b border-navy-deep/10 dark:border-white/10 pb-3.5 sm:pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-lg sm:text-xl font-bold flex items-center gap-2">
+                    <Wrench className="w-5 h-5 text-blue-400 shrink-0" />
+                    <span>Step 4: Individual Services</span>
                   </h2>
                   <p className="text-xs text-slate-blue dark:text-platinum opacity-80 mt-1">
                     Add standalone extra services available for this item, like washing only or stain removal.
@@ -867,31 +978,33 @@ export default function CreateClothPage() {
                 <button
                   type="button"
                   onClick={addClothPartialService}
-                  className="px-4 py-2 rounded-xl bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5"
+                  className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shrink-0"
                 >
-                  <Plus className="w-4 h-4" /> Add Service
+                  <Plus className="w-4 h-4 shrink-0" /> Add Service
                 </button>
               </div>
 
-              <div className="flex flex-col gap-3 max-h-[50vh] overflow-y-auto pr-2 custom-scrollbar">
+              <div className="flex flex-col gap-3 max-h-[55vh] sm:max-h-[50vh] overflow-y-auto pr-1 sm:pr-2 custom-scrollbar">
                 {clothPartialServices.map((service, sIdx) => (
                   <div
                     key={sIdx}
-                    className="p-4 rounded-2xl border border-navy-deep/10 dark:border-white/10 bg-white/30 dark:bg-navy-deep/30 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center"
+                    className="p-3.5 sm:p-4 rounded-2xl border border-navy-deep/10 dark:border-white/10 bg-white/30 dark:bg-navy-deep/30 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-3 items-end md:items-center"
                   >
-                    <div className="sm:col-span-5 flex flex-col gap-1">
+                    <div className="md:col-span-5 flex flex-col gap-1">
                       <label className="text-[10px] font-bold text-slate-400 uppercase">
                         Service Name *
                       </label>
                       <input
                         type="text"
                         value={service.name}
-                        onChange={(e) => updateClothPartialService(sIdx, 'name', e.target.value)}
+                        onChange={(e) =>
+                          updateClothPartialService(sIdx, 'name', e.target.value)
+                        }
                         placeholder="e.g. Ironing Only, Stain Removal"
-                        className="w-full px-3.5 py-2 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/60 dark:bg-navy-deep/60 text-xs focus:outline-none focus:border-blue-400"
+                        className="w-full px-3.5 py-2.5 md:py-2 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/60 dark:bg-navy-deep/60 text-sm md:text-xs focus:outline-none focus:border-blue-400"
                       />
                     </div>
-                    <div className="sm:col-span-4 flex flex-col gap-1">
+                    <div className="md:col-span-4 flex flex-col gap-1">
                       <label className="text-[10px] font-bold text-slate-400 uppercase">
                         Price (₦) *
                       </label>
@@ -900,49 +1013,62 @@ export default function CreateClothPage() {
                         disabled={service.isSpecialOrder}
                         value={service.isSpecialOrder ? '' : service.price}
                         onChange={(e) =>
-                          updateClothPartialService(sIdx, 'price', e.target.value === '' ? '' : Number(e.target.value))
+                          updateClothPartialService(
+                            sIdx,
+                            'price',
+                            e.target.value === '' ? '' : Number(e.target.value)
+                          )
                         }
                         placeholder={service.isSpecialOrder ? 'Custom Quote' : 'e.g. 800'}
-                        className="w-full px-3.5 py-2 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/60 dark:bg-navy-deep/60 text-xs focus:outline-none focus:border-blue-400 disabled:opacity-50"
+                        className="w-full px-3.5 py-2.5 md:py-2 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/60 dark:bg-navy-deep/60 text-sm md:text-xs focus:outline-none focus:border-blue-400 disabled:opacity-50"
                       />
                     </div>
-                    <div className="sm:col-span-2 flex items-center gap-1.5 pt-4 sm:pt-0">
-                      <label className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-400 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={service.isSpecialOrder}
-                          onChange={(e) => updateClothPartialService(sIdx, 'isSpecialOrder', e.target.checked)}
-                          className="rounded text-blue-500 focus:ring-blue-400"
-                        />
-                        Custom Quote
-                      </label>
-                    </div>
-                    <div className="sm:col-span-1 flex justify-end pt-4 sm:pt-0">
-                      <button
-                        type="button"
-                        onClick={() => removeClothPartialService(sIdx)}
-                        className="text-slate-400 hover:text-red-500 transition-colors p-1"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                    <div className="sm:col-span-2 md:contents flex items-center justify-between pt-1">
+                      <div className="md:col-span-2 flex items-center gap-1.5 md:pt-4">
+                        <label className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-400 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={service.isSpecialOrder}
+                            onChange={(e) =>
+                              updateClothPartialService(
+                                sIdx,
+                                'isSpecialOrder',
+                                e.target.checked
+                              )
+                            }
+                            className="rounded text-blue-500 focus:ring-blue-400"
+                          />
+                          Custom Quote
+                        </label>
+                      </div>
+                      <div className="md:col-span-1 flex justify-end md:pt-4">
+                        <button
+                          type="button"
+                          aria-label={`Remove service ${sIdx + 1}`}
+                          onClick={() => removeClothPartialService(sIdx)}
+                          className="text-slate-400 hover:text-red-500 transition-colors p-1.5 md:p-1"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
               </div>
 
-              <div className="flex items-center justify-between pt-6 border-t border-navy-deep/10 dark:border-white/10">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-5 sm:pt-6 border-t border-navy-deep/10 dark:border-white/10">
                 <button
                   type="button"
                   onClick={() => goToStep(1)}
-                  className="px-6 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-bold uppercase tracking-wider hover:bg-navy-deep/5 dark:hover:bg-white/5 transition-all flex items-center gap-2"
+                  className="w-full sm:w-auto px-6 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-bold uppercase tracking-wider hover:bg-navy-deep/5 dark:hover:bg-white/5 transition-all flex items-center justify-center gap-2"
                 >
-                  <ArrowLeft className="w-4 h-4" /> Back
+                  <ArrowLeft className="w-4 h-4 shrink-0" /> Back
                 </button>
                 <button
                   type="button"
                   disabled={isSubmitting}
                   onClick={handleSubmit}
-                  className="px-8 py-3.5 rounded-xl bg-blue-500 text-white text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-all flex items-center gap-2 shadow-lg disabled:opacity-50"
+                  className="w-full sm:w-auto px-6 sm:px-8 py-3.5 rounded-xl bg-blue-500 text-white text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-all flex items-center justify-center gap-2 shadow-lg disabled:opacity-50"
                 >
                   {isSubmitting ? 'Saving Item...' : 'Finish & Save Item'}
                 </button>
