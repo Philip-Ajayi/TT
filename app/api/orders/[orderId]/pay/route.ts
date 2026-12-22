@@ -27,7 +27,7 @@ export async function POST(
       return NextResponse.json({ message: 'Order not found' }, { status: 404 });
     }
 
-    // Only the order owner may pay for their order (works for admins buying personally too)
+    // Only the order owner may pay for their order
     if (order.userId !== userId) {
       return NextResponse.json(
         { message: 'Forbidden: You can only pay for your own orders' },
@@ -61,10 +61,6 @@ export async function POST(
       );
     }
 
-    // ⚠️ PRODUCTION NOTE:
-    // Verify your payment gateway transaction reference (e.g. Paystack / Flutterwave / Stripe)
-    // server-side or trigger this update from a verified webhook before marking as Paid.
-
     const paidAt = new Date();
     const groupIds = order.deliveryGroups.map((dg) => dg.id);
 
@@ -88,7 +84,7 @@ export async function POST(
       }
 
       // Enforce invariant: 'Paid' is strictly an Order-level status.
-      // Keep DeliveryGroup and SubOrder statuses (and return codes) null.
+      // Keep DeliveryGroup and SubOrder statuses null.
       if (groupIds.length > 0) {
         await tx.deliveryGroup.updateMany({
           where: { id: { in: groupIds } },
@@ -100,27 +96,47 @@ export async function POST(
         });
       }
 
-      // Notify customer
+      const formattedAmount = `${order.currencyCode} ${Number(order.netamount).toFixed(2)}`;
+
+      // 1. Notify Customer Navbar
       await tx.notification.create({
         data: {
           userId: order.userId,
           orderId: order.id,
           title: 'Payment Successful',
-          message: `Payment of ${order.currencyCode} ${Number(order.netamount).toFixed(2)} for order #${order.id} was received. Processing will begin shortly.`,
-          type: 'ORDER_UPDATE',
+          message: `Payment of ${formattedAmount} for order #${order.id} was received. Processing will begin shortly.`,
+          type: 'ORDER_PAID',
         },
       });
 
-      // Notify assigned facility hub
+      // 2. Notify Facility Hub (appears in admin facility alerts)
       await tx.companyNotification.create({
         data: {
-          title: 'New Paid Order Pending Start',
-          message: `Order #${order.id} has been paid and is awaiting processing.`,
-          type: 'new_order',
+          title: `Order #${order.id} Paid`,
+          message: `Order #${order.id} was paid successfully (${formattedAmount}) and is awaiting processing.`,
+          type: 'order_paid',
           orderId: order.id,
           companyAddressId: order.companyAddressId,
         },
       });
+
+      // 3. Notify Admin User Navbars
+      const admins = await tx.user.findMany({
+        where: { role: { in: ['admin', 'superadmin'] } },
+        select: { id: true },
+      });
+
+      if (admins.length > 0) {
+        await tx.notification.createMany({
+          data: admins.map((a) => ({
+            userId: a.id,
+            title: `Payment Received: #${order.id}`,
+            message: `Customer paid ${formattedAmount} for order #${order.id}.`,
+            type: 'order_paid',
+            orderId: order.id,
+          })),
+        });
+      }
 
       return true;
     });

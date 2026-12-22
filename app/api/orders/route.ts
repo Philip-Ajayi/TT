@@ -5,10 +5,9 @@ import { validateRouteAuth } from '@/lib/auth-util';
 import { hasRequiredScopes } from '@/lib/scopes';
 import { calculateMilesDistance } from '@/lib/utils/geo';
 import { determineSubOrderPrice, determineDeliveryFee, applyDiscountRule } from '@/lib/utils/order-helpers';
+import { sendCustomerNotificationEmail, sendAdminOrderEventEmail } from '@/lib/email';
 
 export async function GET(req: Request) {
-  // Allow customers and approved admins/superadmins;
-  // we enforce 'orders:read' specifically if entering the admin view.
   const authCheck = await validateRouteAuth({ allowCustomer: true });
   if (authCheck.error) return authCheck.error;
 
@@ -16,7 +15,7 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const type = url.searchParams.get('type');
-  const status = url.searchParams.get('status'); // 👈 1. Read status parameter
+  const status = url.searchParams.get('status');
   const startDate = url.searchParams.get('startDate');
   const endDate = url.searchParams.get('endDate');
   const search = (url.searchParams.get('search') || '').trim();
@@ -27,17 +26,13 @@ export async function GET(req: Request) {
 
   let whereClause: any = {};
 
-  // Status tab filter
   if (status && status !== 'All') {
-    whereClause.status = status; // 👈 2. Filter by status
+    whereClause.status = status;
   }
 
-  // Date filter
   if (startDate || endDate) {
     whereClause.createdAt = {};
-    if (startDate) {
-      whereClause.createdAt.gte = new Date(startDate);
-    }
+    if (startDate) whereClause.createdAt.gte = new Date(startDate);
     if (endDate) {
       const end = new Date(endDate);
       end.setHours(23, 59, 59, 999);
@@ -45,7 +40,6 @@ export async function GET(req: Request) {
     }
   }
 
-  // Search filter (Order ID, Customer Name, or Email)
   if (search) {
     whereClause.OR = [
       { id: { contains: search, mode: 'insensitive' } },
@@ -54,17 +48,13 @@ export async function GET(req: Request) {
     ];
   }
 
-  // Role & Workplace visibility
   let availableWorkplaces: { id: string; address: string }[] = [];
 
   if (role === 'customer' || type === 'customer') {
     whereClause.userId = id;
   } else {
     if (!hasRequiredScopes(role, scopes, ['orders:read'])) {
-      return NextResponse.json(
-        { message: 'Forbidden: Missing orders:read scope' },
-        { status: 403 }
-      );
+      return NextResponse.json({ message: 'Forbidden: Missing orders:read scope' }, { status: 403 });
     }
 
     if (role === 'superadmin') {
@@ -97,10 +87,7 @@ export async function GET(req: Request) {
 
       if (requestedWorkplaceId) {
         if (!workplaceIds.includes(requestedWorkplaceId)) {
-          return NextResponse.json(
-            { message: 'Forbidden: Unauthorized workplace access' },
-            { status: 403 }
-          );
+          return NextResponse.json({ message: 'Forbidden: Unauthorized workplace access' }, { status: 403 });
         }
         whereClause.companyAddressId = requestedWorkplaceId;
       } else {
@@ -122,10 +109,7 @@ export async function GET(req: Request) {
           paymentDate: true,
           companyAddressId: true,
           user: {
-            select: {
-              name: true,
-              email: true,
-            },
+            select: { name: true, email: true },
           },
         },
         orderBy: { createdAt: 'desc' },
@@ -157,23 +141,17 @@ export async function GET(req: Request) {
     });
   } catch (error) {
     console.error('Orders fetch error:', error);
-    return NextResponse.json(
-      { message: 'Internal Server Error' },
-      { status: 500 }
-    );
+    return NextResponse.json({ message: 'Internal Server Error' }, { status: 500 });
   }
 }
-
 
 export async function POST(req: Request) {
   const authCheck = await validateRouteAuth(true);
   if (authCheck.error) return authCheck.error;
   const user = authCheck.session.user as any;
-  
+
   try {
-    const { 
-      phoneNumber, currencyId, customerAddressId, discountRuleCode, cartItems 
-    } = await req.json();
+    const { phoneNumber, currencyId, customerAddressId, discountRuleCode, cartItems } = await req.json();
     if (!phoneNumber || !currencyId || !cartItems || !cartItems.length) {
       return NextResponse.json({ message: 'Missing required checkout order payloads' }, { status: 400 });
     }
@@ -184,7 +162,7 @@ export async function POST(req: Request) {
     }
 
     const defaultCustomerAddress = await prisma.customerAddress.findFirst({
-      where: { userId: user.id, isDefault: true }
+      where: { userId: user.id, isDefault: true },
     });
 
     const activeCompanyAddresses = await prisma.companyAddress.findMany({ where: { isActive: true } });
@@ -221,7 +199,7 @@ export async function POST(req: Request) {
     await prisma.customerOrderSequence.upsert({
       where: { customerPrefix },
       update: { lastOrderNumber: { increment: 1 } },
-      create: { customerPrefix, lastOrderNumber: 1 }
+      create: { customerPrefix, lastOrderNumber: 1 },
     });
     const counter = await prisma.orderNumberCounter.upsert({
       where: { customerId: user.id },
@@ -275,7 +253,7 @@ export async function POST(req: Request) {
         processingRuleName: procRule.name,
         quantity: item.quantity,
         finalPrice: isSpecial ? null : finalPrice,
-        deliveryMode: item.deliveryMode || 'none', 
+        deliveryMode: item.deliveryMode || 'none',
         pickAddressId: item.pickAddressId || customerAddressId || defaultCustomerAddress?.id || null,
         returnAddressId: item.returnAddressId || customerAddressId || defaultCustomerAddress?.id || null,
         name: calculatedName,
@@ -311,7 +289,7 @@ export async function POST(req: Request) {
     for (const [key, subsUnderGroup] of trackingGroupsMap.entries()) {
       const parts = key.split('-');
       const mode = parts[0];
-      
+
       let totalMiles = 0;
       let pickdeliveryfee = 0;
       let returndeliveryfee = 0;
@@ -319,13 +297,13 @@ export async function POST(req: Request) {
       let returnAddressId: string | null = null;
       let pickLocation: string | null = null;
       let returnLocation: string | null = null;
-      
+
       const totalQuantityInGroup = subsUnderGroup.reduce((sum, sub) => sum + sub.quantity, 0);
       if (mode !== 'none') {
         if (mode === 'both') {
           pickAddressId = parts[1] !== 'null' ? parts[1] : null;
           returnAddressId = parts[2] !== 'null' ? parts[2] : null;
-          
+
           if (pickAddressId) {
             const pickAddr = await prisma.customerAddress.findUnique({ where: { id: pickAddressId } });
             if (pickAddr) {
@@ -367,6 +345,11 @@ export async function POST(req: Request) {
         accumulatedTotalReturnFee += returndeliveryfee;
       }
 
+      const needsPickup = mode === 'pick' || mode === 'both';
+      const groupPickCode = needsPickup
+        ? 'PICK-' + Math.random().toString(36).substring(2, 8).toUpperCase()
+        : null;
+
       const groupPayload: any = {
         id: `${customOrderId}-${String(groupSequenceCounter).padStart(3, '0')}`,
         deliveryMode: mode,
@@ -376,28 +359,23 @@ export async function POST(req: Request) {
         pickdeliveryfee,
         returndeliveryfee,
         groupNumber: groupSequenceCounter++,
-        pickLocation: pickLocation,
-        returnLocation: returnLocation,
-        pickAddressId: pickAddressId,
-        returnAddressId: returnAddressId,
+        pickLocation,
+        returnLocation,
+        pickAddressId,
+        returnAddressId,
+        pickdeliverycode: groupPickCode,
         subOrders: subsUnderGroup,
       };
 
       createdGroupsPayload.push(groupPayload);
     }
 
-    let sharedPickCode: string | null = null;
-    const anyPick = createdGroupsPayload.some((g: any) => g.pickLocation != null);
-    if (anyPick) {
-      sharedPickCode = Math.random().toString(36).substring(2, 8).toUpperCase();
-    }
-
     let totalserviceamount: number | null = containsSpecialOrder ? null : parsedSubOrders.reduce((sum, s) => sum + (s.finalPrice || 0), 0);
     let orderPickFee = accumulatedTotalPickFee;
     let orderReturnFee = accumulatedTotalReturnFee;
-    
-    const initialTotalAmount = containsSpecialOrder || totalserviceamount === null 
-      ? null 
+
+    const initialTotalAmount = containsSpecialOrder || totalserviceamount === null
+      ? null
       : (orderPickFee + orderReturnFee + totalserviceamount);
 
     let totalDiscountSubtracted = 0;
@@ -418,7 +396,7 @@ export async function POST(req: Request) {
           currentPickDeliveryTotal: orderPickFee,
           currentReturnDeliveryTotal: orderReturnFee,
         });
-        
+
         totalDiscountSubtracted = deductions.servicesDiscount + deductions.pickDeliveryDiscount + deductions.returnDeliveryDiscount;
 
         if (totalserviceamount !== null) totalserviceamount -= deductions.servicesDiscount;
@@ -446,10 +424,9 @@ export async function POST(req: Request) {
         status: 'Initiated',
         discountRuleId: linkedDiscountId,
         discountRuleCode: linkedDiscountCode,
-        companyAddressId: activeCompanyAddress.id, 
-
+        companyAddressId: activeCompanyAddress.id,
         deliveryGroups: {
-          create: createdGroupsPayload.map(g => ({
+          create: createdGroupsPayload.map((g) => ({
             id: g.id,
             deliveryMode: g.deliveryMode,
             processingRuleId: g.processingRuleId,
@@ -462,7 +439,7 @@ export async function POST(req: Request) {
             pickdeliveryfee: g.pickdeliveryfee,
             returndeliveryfee: g.returndeliveryfee,
             groupNumber: g.groupNumber,
-            pickdeliverycode: g.pickLocation ? sharedPickCode : null,
+            pickdeliverycode: g.pickdeliverycode,
             returndeliverycode: null,
             status: null,
             subOrders: {
@@ -475,43 +452,136 @@ export async function POST(req: Request) {
                 finalPrice: s.finalPrice,
                 subOrderName: s.name,
                 status: null,
-              }))
-            }
-          }))
-        }
-      }
+              })),
+            },
+          })),
+        },
+      },
     });
 
-    const admins = await prisma.user.findMany({ where: { role: { in: ['admin', 'superadmin'] } } });
-    await prisma.notification.createMany({
-      data: admins.map(a => ({
-        userId: a.id,
-        title: 'New Pipeline Order Placed',
-        message: `Order reference code: ${customOrderId} is waiting system allocation routing patterns.`,
-        type: containsSpecialOrder ? 'special_order' : 'new_order',
+    // 1. Customer Notification (Initiated)
+    const hasAnyPickup = createdGroupsPayload.some((g: any) => g.pickdeliverycode);
+    let customerNotifMsg = `Your order #${customOrderId} has been received. Please await staff confirmation before payment.`;
+    if (hasAnyPickup) {
+      customerNotifMsg = `Your order #${customOrderId} has been received. Staff will verify your laundry before confirming payment. Keep your pickup security code ready for our rider.`;
+    }
+
+    await prisma.notification.create({
+      data: {
+        userId: user.id,
+        title: 'Order Received - Awaiting Confirmation',
+        message: customerNotifMsg,
+        type: 'ORDER_INITIATED',
         orderId: customOrderId,
-      }))
+      },
     });
-    
+
+    if (user.email) {
+      sendCustomerNotificationEmail({
+        email: user.email,
+        customerName: user.name,
+        title: 'Order Received - Awaiting Confirmation',
+        message: customerNotifMsg,
+        orderId: customOrderId,
+      }).catch((err) => console.error('Failed to send initiated email to customer:', err));
+    }
+
+    // 2. Query Scoped & Workplace-Assigned Admins
+    const eligibleAdminsRaw = await prisma.user.findMany({
+      where: {
+        OR: [
+          { role: 'superadmin' },
+          {
+            role: 'admin',
+            adminApproved: true,
+            workplaces: { some: { id: activeCompanyAddress.id } },
+          },
+        ],
+      },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        scopes: true,
+      },
+    });
+
+    const eligibleAdmins = eligibleAdminsRaw.filter((a) => {
+      if (a.role === 'superadmin') return true;
+      return hasRequiredScopes(a.role, a.scopes, ['orders:read']);
+    });
+
+    const adminAlertTitle = containsSpecialOrder
+      ? '🚨 [RED ALERT] Special Order Pending Review'
+      : 'New Order Received';
+    const adminAlertMsg = containsSpecialOrder
+      ? `Order #${customOrderId} contains special items requiring manual review and price confirmation.`
+      : `Order #${customOrderId} is awaiting confirmation.`;
+
+    // Database alerts
+    if (eligibleAdmins.length > 0) {
+      await prisma.notification.createMany({
+        data: eligibleAdmins.map((a) => ({
+          userId: a.id,
+          title: adminAlertTitle,
+          message: adminAlertMsg,
+          type: containsSpecialOrder ? 'special_order' : 'new_order',
+          orderId: customOrderId,
+        })),
+      });
+    }
+
     await prisma.companyNotification.create({
       data: {
-        title: containsSpecialOrder ? 'Special Attention Order Logged' : 'New Incoming Order Pipeline',
-        message: `Order ${customOrderId} received. ${containsSpecialOrder ? 'Contains elements requiring manual price validation.' : 'Standard process line open.'}`,
+        title: adminAlertTitle,
+        message: adminAlertMsg,
         type: containsSpecialOrder ? 'special_order' : 'new_order',
         orderId: customOrderId,
-        companyAddressId: activeCompanyAddress.id, 
-      }
+        companyAddressId: activeCompanyAddress.id,
+      },
     });
 
+    // 3. Dispatch Emails to Admins (with Red Alert if containsSpecialOrder is true)
+    const formattedAmount = netamount != null ? `${currency.code} ${netamount.toFixed(2)}` : 'Pending Review';
+
+    Promise.allSettled(
+      eligibleAdmins.map((admin) =>
+        sendAdminOrderEventEmail({
+          recipientEmail: admin.email,
+          adminName: admin.name,
+          orderId: customOrderId,
+          eventType: 'INITIATED',
+          isSpecialOrder: containsSpecialOrder,
+          formattedAmount,
+          customerName: user.name,
+          customerEmail: user.email,
+          facilityAddress: activeCompanyAddress.address,
+        })
+      )
+    ).catch((err) => console.error('Failed dispatching admin intake emails:', err));
+
+    const returnedGroups = createdGroupsPayload.map((g) => ({
+      groupId: g.id,
+      deliveryMode: g.deliveryMode,
+      processingRuleName: g.processingRuleName,
+      pickdeliverycode: g.pickdeliverycode,
+      items: g.subOrders.map((s: any) => ({
+        name: s.name,
+        quantity: s.quantity,
+      })),
+    }));
+
     return NextResponse.json(
-      { message: 'Order created successfully' },
+      {
+        message: 'Order created successfully',
+        orderId: customOrderId,
+        deliveryGroups: returnedGroups,
+      },
       { status: 201 }
     );
   } catch (error) {
     console.error('Order creation error:', error);
-    return NextResponse.json(
-      { message: 'Internal Server Error processing order structure' },
-      { status: 500 }
-    );
+    return NextResponse.json({ message: 'Internal Server Error processing order structure' }, { status: 500 });
   }
 }

@@ -6,6 +6,7 @@ import { hasRequiredScopes } from '@/lib/scopes';
 import { calculateMilesDistance } from '@/lib/utils/geo';
 import { determineSubOrderPrice, determineDeliveryFee, applyDiscountRule } from '@/lib/utils/order-helpers';
 import { Prisma } from '@/generated/prisma/client';
+import { sendCustomerNotificationEmail } from '@/lib/email';
 
 export async function GET(
   req: NextRequest,
@@ -534,6 +535,7 @@ export async function PUT(
         },
       });
 
+      // Audit log
       const actionType = wasAlreadyConfirmed ? 'ORDER_RECONFIRMED' : 'ORDER_CONFIRMED';
       const logDetails = wasAlreadyConfirmed
         ? `Order #${orderId} modified & reconfirmed by ${adminName || 'Admin'}. New Net: ${existingOrder.netamount}`
@@ -549,14 +551,18 @@ export async function PUT(
         },
       });
 
+      // Customer Notification: Confirmed -> Please Pay
+      const notifTitle = wasAlreadyConfirmed ? 'Order Pricing Updated - Please Review' : 'Order Confirmed - Please Proceed to Payment';
+      const notifMessage = wasAlreadyConfirmed
+        ? `Your order #${orderId} has been updated with reconfirmed pricing. Total Due: ${activeCurrencyCode} ${existingOrder.netamount}. Please review and pay: /orders/${orderId}`
+        : `Your order #${orderId} has been confirmed! Total Due: ${activeCurrencyCode} ${existingOrder.netamount}. Please proceed to payment: /orders/${orderId}`;
+
       await tx.notification.create({
         data: {
           userId: existingOrder.userId,
-          title: wasAlreadyConfirmed ? 'Order Updated & Re-Confirmed' : 'Order Confirmed - Ready For Payment',
-          message: wasAlreadyConfirmed
-            ? `Your order #${orderId} has been updated with reconfirmed pricing. Review your order: /orders/${orderId}`
-            : `Your order #${orderId} has been confirmed. You may now review your invoice and pay: /orders/${orderId}`,
-          type: 'ORDER_UPDATE',
+          title: notifTitle,
+          message: notifMessage,
+          type: 'ORDER_CONFIRMED',
           orderId,
         },
       });
@@ -568,6 +574,19 @@ export async function PUT(
       where: { id: updatedOrder.userId },
       select: { name: true, email: true },
     });
+
+    // Send customer email to pay
+    if (customer?.email) {
+      sendCustomerNotificationEmail({
+        email: customer.email,
+        customerName: customer.name,
+        title: wasAlreadyConfirmed ? 'Order Pricing Updated' : 'Order Confirmed - Payment Required',
+        message: wasAlreadyConfirmed
+          ? `Your order #${orderId} has been updated with reconfirmed pricing. Total Due: ${activeCurrencyCode} ${updatedOrder.netamount}. Please review your invoice and pay at: /orders/${orderId}`
+          : `Your order #${orderId} has been reviewed and confirmed! Total Due: ${activeCurrencyCode} ${updatedOrder.netamount}. Please complete your payment at: /orders/${orderId}`,
+        orderId,
+      }).catch((err) => console.error('Failed to send confirmation email:', err));
+    }
 
     const response: any = {
       id: updatedOrder.id,
