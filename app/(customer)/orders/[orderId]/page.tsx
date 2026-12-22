@@ -18,6 +18,8 @@ import {
   Check,
   Building2,
   AlertCircle,
+  ShieldCheck,
+  Truck,
 } from "lucide-react";
 
 import "swiper/css";
@@ -98,7 +100,6 @@ export default function CustomerOrderDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
 
-  // Dummy Payment Handler: Simulates payment completion and sets status to Paid
   const handlePayNow = async () => {
     if (!order) return;
     try {
@@ -173,7 +174,6 @@ export default function CustomerOrderDetailPage() {
 
   return (
     <div className="w-full pt-24 sm:pt-32 pb-16 sm:pb-24 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto flex-1 flex flex-col">
-      {/* Top Navigation & Invoice CTA */}
       <div className="mb-6 sm:mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <button
           onClick={() => router.back()}
@@ -183,7 +183,6 @@ export default function CustomerOrderDetailPage() {
           Back to Orders
         </button>
 
-        {/* PDF Invoice Button: active when Confirmed or beyond */}
         {order && ['Confirmed', 'Paid', 'Processing', 'Processed', 'Delivered'].includes(order.status || '') && (
           <button
             onClick={() => window.open(`/api/orders/${order.id}/invoice-pdf`, '_blank')}
@@ -259,16 +258,14 @@ export default function CustomerOrderDetailPage() {
                   <Package className="w-4 h-4 text-gold-polished shrink-0" /> Laundry Groupings
                 </h2>
 
-                {/* Tablet & Desktop List (md+) */}
                 <div className="hidden md:flex flex-col gap-6">
                   {order.deliveryGroups.map((group) => (
                     <div key={group.id} className="w-full">
-                      {renderDeliveryGroupCard(group, order.currency)}
+                      {renderDeliveryGroupCard(group, order.currency, order.status)}
                     </div>
                   ))}
                 </div>
 
-                {/* Mobile Swiper (< md) */}
                 <div className="block md:hidden w-full overflow-hidden">
                   <Swiper
                     modules={[Pagination]}
@@ -279,14 +276,14 @@ export default function CustomerOrderDetailPage() {
                   >
                     {order.deliveryGroups.map((group) => (
                       <SwiperSlide key={group.id} className="!h-auto">
-                        {renderDeliveryGroupCard(group, order.currency)}
+                        {renderDeliveryGroupCard(group, order.currency, order.status)}
                       </SwiperSlide>
                     ))}
                   </Swiper>
                 </div>
               </div>
 
-              {/* Sidebar: Details & Payment */}
+              {/* Sidebar */}
               <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-28 min-w-0">
                 <div className="liquid-glass-light dark:liquid-glass-dark border border-navy-deep/10 dark:border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
                   <h3 className="text-xs font-black uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
@@ -294,7 +291,6 @@ export default function CustomerOrderDetailPage() {
                   </h3>
 
                   <div className="space-y-2 text-xs">
-                    {/* Facility Workplace Address Display for customer */}
                     <div className="flex flex-col py-2 border-b border-navy-deep/10 dark:border-white/10 gap-1">
                       <span className="font-semibold opacity-70 flex items-center gap-1.5">
                         <Building2 className="w-3.5 h-3.5 text-gold-polished shrink-0" /> Processing Facility
@@ -334,7 +330,7 @@ export default function CustomerOrderDetailPage() {
                       </div>
                     )}
 
-                    <div className="h-px bg-navy-deep/10 dark:bg-white/10 my-3" />
+                    <div className="h-px bg-navy-deep/10 dark:border-white/10 my-3" />
 
                     <div className="flex flex-wrap justify-between items-baseline gap-2 pt-1">
                       <span className="text-sm font-bold uppercase">Net Amount</span>
@@ -343,7 +339,6 @@ export default function CustomerOrderDetailPage() {
                       </span>
                     </div>
 
-                    {/* DUMMY PAY BUTTON (Active strictly when Status is Confirmed and not yet paid) */}
                     {order.status === 'Confirmed' && !order.paymentDate && (
                       <div className="pt-4">
                         <button
@@ -367,7 +362,11 @@ export default function CustomerOrderDetailPage() {
   );
 }
 
-function renderDeliveryGroupCard(group: DeliveryGroup, currency: string) {
+function renderDeliveryGroupCard(group: DeliveryGroup, currency: string, orderStatus: string | null) {
+  // Shown ONLY if order is Initiated
+  const showPickCode = orderStatus === 'Initiated' && !!group.pickdeliverycode;
+  const showReturnCode = !!group.returndeliverycode;
+
   return (
     <div className="liquid-glass-light dark:liquid-glass-dark border border-navy-deep/10 dark:border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-lg space-y-4 h-full flex flex-col justify-between">
       <div className="space-y-4">
@@ -382,6 +381,40 @@ function renderDeliveryGroupCard(group: DeliveryGroup, currency: string) {
             Bag #{group.id}
           </span>
         </div>
+
+        {/* Pickup Security Code (ONLY if order is Initiated) */}
+        {showPickCode && (
+          <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5" /> Pickup Verification Code
+              </span>
+              <span className="text-base font-mono font-black text-navy-deep dark:text-alabaster tracking-widest">
+                {group.pickdeliverycode}
+              </span>
+            </div>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 sm:text-right">
+              Show to dispatch rider upon item pickup
+            </span>
+          </div>
+        )}
+
+        {/* Return Delivery Security Code */}
+        {showReturnCode && (
+          <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                <Truck className="w-3.5 h-3.5" /> Return Delivery Code
+              </span>
+              <span className="text-base font-mono font-black text-navy-deep dark:text-alabaster tracking-widest">
+                {group.returndeliverycode}
+              </span>
+            </div>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 sm:text-right">
+              Provide this code when receiving your delivered laundry
+            </span>
+          </div>
+        )}
 
         <div className="space-y-2.5">
           {group.subOrders.map((so, idx) => (

@@ -1,4 +1,4 @@
-//app/(auth)/admin/signup/page.tsx
+// app/(auth)/admin/signup/page.tsx
 'use client';
 
 import React, { useState } from "react";
@@ -22,6 +22,7 @@ export default function AdminSignupPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -56,6 +57,21 @@ export default function AdminSignupPage() {
       setError(err.message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleGoogleAdminSignUp = async () => {
+    try {
+      setGoogleLoading(true);
+      setError(null);
+      
+      // Sets an intent cookie so NextAuth backend knows this Google login wants the admin role
+      document.cookie = "admin_intent=true; path=/; max-age=300; SameSite=Lax";
+      
+      await signIn("google", { callbackUrl: "/admin" });
+    } catch (err) {
+      setError("Failed to initiate Google OAuth.");
+      setGoogleLoading(false);
     }
   };
 
@@ -150,7 +166,7 @@ export default function AdminSignupPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg hover:shadow-gold-metallic/20 disabled:opacity-50 transition-all mt-2"
+            className="w-full py-3.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg hover:shadow-gold-metallic/20 disabled:opacity-50 transition-all mt-2 cursor-pointer"
           >
             {loading ? (
               <RefreshCw className="w-4 h-4 animate-spin" />
@@ -173,11 +189,18 @@ export default function AdminSignupPage() {
 
         <button
           type="button"
-          onClick={() => signIn("google", { callbackUrl: "/admin?role=admin" })}
-          className="w-full py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/50 hover:bg-gold-metallic/5 text-xs font-bold text-navy-deep dark:text-alabaster flex items-center justify-center gap-3 transition-all"
+          onClick={handleGoogleAdminSignUp}
+          disabled={googleLoading}
+          className="w-full py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white/50 dark:bg-navy-deep/50 hover:bg-gold-metallic/5 text-xs font-bold text-navy-deep dark:text-alabaster flex items-center justify-center gap-3 transition-all cursor-pointer disabled:opacity-50"
         >
-          <Shield className="w-4 h-4 text-gold-polished" />
-          Google Admin SSO
+          {googleLoading ? (
+            <RefreshCw className="w-4 h-4 animate-spin" />
+          ) : (
+            <>
+              <Shield className="w-4 h-4 text-gold-polished" />
+              Google Admin SSO
+            </>
+          )}
         </button>
 
         <p className="mt-8 text-center text-xs text-slate-blue dark:text-platinum">

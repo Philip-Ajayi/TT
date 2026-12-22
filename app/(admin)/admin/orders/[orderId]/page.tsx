@@ -25,6 +25,8 @@ import {
   Send,
   Check,
   Building2,
+  ShieldCheck,
+  Truck,
 } from "lucide-react";
 import OrderEditModal from "@/components/admin/edit";
 
@@ -126,11 +128,10 @@ export default function AdminOrderDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
 
-  // Confirm order action (Initiated + non-pending total -> Confirmed)
   const handleConfirmOrder = async () => {
     if (!order || !canConfirmOrder) return;
     const confirmed = window.confirm(
-      `Warning: Confirming order #${order.id} will lock the initial pricing structure and notify the customer that their order is confirmed and ready for payment. This cannot be undone. Proceed?`
+      `Warning: Confirming order #${order.id} will lock the initial pricing structure and notify the customer that their order is confirmed and ready for payment. Proceed?`
     );
     if (!confirmed) return;
 
@@ -158,7 +159,6 @@ export default function AdminOrderDetailPage() {
     }
   };
 
-  // Send Invoice Email to Customer
   const handleSendInvoiceEmail = async () => {
     if (!order) return;
     try {
@@ -181,7 +181,6 @@ export default function AdminOrderDetailPage() {
     }
   };
 
-  // Status Update (Processing <-> Processed <-> Delivered)
   const handleStatusChange = async (
     targetType: 'order' | 'deliveryGroup' | 'subOrder',
     targetId?: string,
@@ -257,7 +256,6 @@ export default function AdminOrderDetailPage() {
 
   return (
     <div className="w-full pt-24 sm:pt-32 pb-16 sm:pb-24 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto flex-1 flex flex-col">
-      {/* Top Controls Bar */}
       <div className="mb-6 sm:mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <button
           onClick={() => router.back()}
@@ -268,7 +266,6 @@ export default function AdminOrderDetailPage() {
         </button>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
-          {/* CONFIRM ORDER BUTTON: Shown strictly when status is Initiated AND total is not Pending */}
           {canConfirmOrder && (
             <button
               onClick={handleConfirmOrder}
@@ -284,7 +281,6 @@ export default function AdminOrderDetailPage() {
             </button>
           )}
 
-          {/* EDIT BUTTON: Shown strictly if status is Initiated or Confirmed */}
           {order && ['Initiated', 'Confirmed'].includes(order.status) && (
             <button
               onClick={() => setIsEditModalOpen(true)}
@@ -295,7 +291,6 @@ export default function AdminOrderDetailPage() {
             </button>
           )}
 
-          {/* INVOICE ACTIONS: Available once Confirmed or Paid */}
           {order &&
             ['Confirmed', 'Paid', 'Processing', 'Processed', 'Delivered'].includes(
               order.status
@@ -325,7 +320,6 @@ export default function AdminOrderDetailPage() {
         </div>
       </div>
 
-      {/* Notice when order is Initiated but total is still pending */}
       {order && order.status === 'Initiated' && isTotalPending && (
         <div className="mb-6 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-600 dark:text-amber-400 text-xs font-semibold flex items-start sm:items-center gap-2.5">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 sm:mt-0" />
@@ -363,7 +357,6 @@ export default function AdminOrderDetailPage() {
             animate={{ opacity: 1, y: 0 }}
             className="w-full space-y-6 sm:space-y-8"
           >
-            {/* Order Header */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-navy-deep/10 dark:border-white/10 pb-5 sm:pb-6">
               <div className="min-w-0 w-full md:w-auto">
                 <div className="flex items-center gap-2 sm:gap-3 mb-2 flex-wrap">
@@ -383,7 +376,6 @@ export default function AdminOrderDetailPage() {
                   )}
                 </div>
 
-                {/* Status Stepper Controls (Available once Paid or Processing) */}
                 {['Paid', 'Processing', 'Processed', 'Delivered'].includes(order.status) && (
                   <div className="flex flex-wrap items-center gap-2 mt-3">
                     <span className="text-xs font-semibold">Change Pipeline Status:</span>
@@ -422,15 +414,12 @@ export default function AdminOrderDetailPage() {
               </div>
             </div>
 
-            {/* Main Layout Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-              {/* Laundry Bags Section */}
               <div className="lg:col-span-8 space-y-4 sm:space-y-6 min-w-0">
                 <h2 className="text-xs font-black uppercase tracking-widest text-slate-400 flex items-center gap-2">
                   <Package className="w-4 h-4 text-gold-polished shrink-0" /> Laundry Groupings
                 </h2>
 
-                {/* Tablet & Desktop List (md+) */}
                 <div className="hidden md:flex flex-col gap-6">
                   {order.deliveryGroups.map((group) => (
                     <div key={group.id} className="w-full">
@@ -439,7 +428,6 @@ export default function AdminOrderDetailPage() {
                   ))}
                 </div>
 
-                {/* Mobile Swiper (< md) */}
                 <div className="block md:hidden w-full overflow-hidden">
                   <Swiper
                     modules={[Pagination]}
@@ -457,9 +445,7 @@ export default function AdminOrderDetailPage() {
                 </div>
               </div>
 
-              {/* Sidebar: Order Info & Payment */}
               <div className="lg:col-span-4 space-y-5 sm:space-y-6 lg:sticky lg:top-28 min-w-0">
-                {/* Order Info Panel */}
                 <div className="liquid-glass-light dark:liquid-glass-dark border border-navy-deep/10 dark:border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
                   <h3 className="text-xs font-black uppercase tracking-widest text-slate-400">
                     Order Information
@@ -475,7 +461,6 @@ export default function AdminOrderDetailPage() {
                       </div>
                     )}
 
-                    {/* Facility Workplace Address Display */}
                     <div className="flex flex-col py-2 border-b border-navy-deep/10 dark:border-white/10 gap-1">
                       <span className="font-semibold opacity-70 flex items-center gap-1.5">
                         <Building2 className="w-3.5 h-3.5 text-gold-polished shrink-0" /> Processing Facility
@@ -509,7 +494,6 @@ export default function AdminOrderDetailPage() {
                   </div>
                 </div>
 
-                {/* Payment Summary Panel */}
                 <div className="liquid-glass-light dark:liquid-glass-dark border border-navy-deep/10 dark:border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
                   <h3 className="text-xs font-black uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
                     <CreditCard className="w-3.5 h-3.5 shrink-0" /> Payment Summary
@@ -546,7 +530,7 @@ export default function AdminOrderDetailPage() {
                       </div>
                     )}
 
-                    <div className="h-px bg-navy-deep/10 dark:bg-white/10 my-3" />
+                    <div className="h-px bg-navy-deep/10 dark:border-white/10 my-3" />
 
                     <div className="flex flex-wrap justify-between items-baseline gap-2 pt-1">
                       <span className="text-sm font-bold uppercase">Net Amount</span>
@@ -562,7 +546,6 @@ export default function AdminOrderDetailPage() {
         ) : null}
       </AnimatePresence>
 
-      {/* Edit Modal */}
       {isEditModalOpen && (
         <OrderEditModal
           orderId={orderId}
@@ -620,6 +603,28 @@ function renderDeliveryGroupCard(
             )}
           </div>
         </div>
+
+        {/* Verification Codes for Dispatch / Staff */}
+        {(group.pickdeliverycode || group.returndeliverycode) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            {group.pickdeliverycode && (
+              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 block flex items-center gap-1">
+                  <ShieldCheck className="w-3 h-3" /> Pickup Security Code
+                </span>
+                <span className="font-mono font-black text-sm tracking-widest">{group.pickdeliverycode}</span>
+              </div>
+            )}
+            {group.returndeliverycode && (
+              <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 block flex items-center gap-1">
+                  <Truck className="w-3 h-3" /> Return Delivery Code
+                </span>
+                <span className="font-mono font-black text-sm tracking-widest">{group.returndeliverycode}</span>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="space-y-2.5">
           {group.subOrders.map((so) => (

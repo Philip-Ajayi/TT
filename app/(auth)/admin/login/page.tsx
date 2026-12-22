@@ -63,8 +63,11 @@ export default function AdminLoginPage() {
     try {
       setGoogleLoading(true);
       setError(null);
-      // Passes role=admin to trigger the targetRole logic in lib/auth.ts
-      await signIn("google", { callbackUrl: `${callbackUrl}${callbackUrl.includes('?') ? '&' : '?'}role=admin` });
+
+      // Set intent cookie so Google OAuth knows to assign role: 'admin'
+      document.cookie = "admin_intent=true; path=/; max-age=300; SameSite=Lax";
+
+      await signIn("google", { callbackUrl: "/admin" });
     } catch (err) {
       setError("Failed to initiate Google OAuth.");
       setGoogleLoading(false);

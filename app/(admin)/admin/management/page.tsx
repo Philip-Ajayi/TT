@@ -22,6 +22,8 @@ import {
   CheckSquare,
   Square,
   ShieldAlert,
+  UserPlus,
+  Mail,
 } from 'lucide-react';
 import { ALL_SCOPES, SCOPES, AdminScope } from '@/lib/scopes';
 
@@ -58,9 +60,10 @@ export default function AdminManagementPage() {
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [selectedAdmin, setSelectedAdmin] = useState<AdminUser | null>(null);
-  const [modalMode, setModalMode] = useState<'approve' | 'editAccess'>('approve');
+  const [modalMode, setModalMode] = useState<'approve' | 'editAccess' | 'invite'>('approve');
 
   // Form selections inside modal
+  const [inviteEmail, setInviteEmail] = useState<string>('');
   const [selectedWorkspaceIds, setSelectedWorkspaceIds] = useState<string[]>([]);
   const [selectedScopes, setSelectedScopes] = useState<AdminScope[]>([]);
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -134,7 +137,6 @@ export default function AdminManagementPage() {
     setActionError(null);
 
     if (mode === 'approve') {
-      // Default: First workplace & all scopes for convenience
       setSelectedWorkspaceIds(addresses.length > 0 ? [addresses[0].id] : []);
       setSelectedScopes([...ALL_SCOPES]);
     } else {
@@ -145,14 +147,24 @@ export default function AdminManagementPage() {
     setIsModalOpen(true);
   };
 
-  // 3. Workspace toggles
+  // 3. Open Modal for Inviting New Admin Directly
+  const openInviteModal = () => {
+    setSelectedAdmin(null);
+    setModalMode('invite');
+    setInviteEmail('');
+    setActionError(null);
+    setSelectedWorkspaceIds(addresses.length > 0 ? [addresses[0].id] : []);
+    setSelectedScopes([...ALL_SCOPES]);
+    setIsModalOpen(true);
+  };
+
+  // 4. Workspace & Scope toggles
   const toggleWorkspace = (id: string) => {
     setSelectedWorkspaceIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
   };
 
-  // 4. Scope toggles
   const toggleScope = (scope: AdminScope) => {
     setSelectedScopes((prev) =>
       prev.includes(scope) ? prev.filter((s) => s !== scope) : [...prev, scope]
@@ -164,9 +176,52 @@ export default function AdminManagementPage() {
   const handleSelectAllWorkplaces = () => setSelectedWorkspaceIds(addresses.map((a) => a.id));
   const handleClearAllWorkplaces = () => setSelectedWorkspaceIds([]);
 
-  // 5. Submit Modal Changes
+  // 5. Submit Modal (Approve, Edit, or Invite)
   const handleSaveModal = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Invite Mode Submission
+    if (modalMode === 'invite') {
+      if (!inviteEmail.trim() || !/^\S+@\S+\.\S+$/.test(inviteEmail.trim())) {
+        setActionError('Please enter a valid email address.');
+        return;
+      }
+      if (selectedWorkspaceIds.length === 0) {
+        setActionError('Please select at least one facility workplace.');
+        return;
+      }
+      if (selectedScopes.length === 0) {
+        setActionError('Please select at least one permission scope.');
+        return;
+      }
+
+      try {
+        setSubmitting(true);
+        setActionError(null);
+
+        const res = await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: inviteEmail.trim(),
+            workspaceIds: selectedWorkspaceIds,
+            scopes: selectedScopes,
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'Failed to send invite.');
+
+        setIsModalOpen(false);
+        fetchData();
+      } catch (err: any) {
+        setActionError(err.message || 'An error occurred during invitation.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     if (!selectedAdmin) return;
 
     if (modalMode === 'approve') {
@@ -180,7 +235,6 @@ export default function AdminManagementPage() {
       }
     }
 
-    // Demotion warning for edit mode
     if (modalMode === 'editAccess') {
       if (selectedWorkspaceIds.length === 0 || selectedScopes.length === 0) {
         const warning =
@@ -227,7 +281,6 @@ export default function AdminManagementPage() {
     }
   };
 
-  // Group scopes by category for clean UI rendering
   const scopesByGroup = useMemo(() => {
     const groups: Record<string, AdminScope[]> = {};
     for (const scopeKey of ALL_SCOPES) {
@@ -250,17 +303,29 @@ export default function AdminManagementPage() {
             </span>
           </h1>
           <p className="text-slate-blue dark:text-platinum text-xs sm:text-sm max-w-xl">
-            Approve requests, assign workplace facilities, grant fine-grained permission scopes, or demote accounts.
+            Invite admins directly, approve pending requests, assign facilities, and grant permission scopes.
           </p>
         </div>
 
-        <button
-          onClick={fetchData}
-          disabled={loading}
-          className="w-full sm:w-auto px-5 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 hover:bg-navy-deep/5 dark:hover:bg-white/5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all shrink-0"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-        </button>
+        <div className="flex items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
+          {/* Invite Admin Button */}
+          <button
+            onClick={openInviteModal}
+            className="flex-1 sm:flex-none px-5 py-3 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg hover:opacity-90 transition-all shrink-0 cursor-pointer"
+          >
+            <UserPlus className="w-4 h-4" /> Invite Admin
+          </button>
+
+          {/* Refresh Button */}
+          <button
+            onClick={fetchData}
+            disabled={loading}
+            className="px-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 hover:bg-navy-deep/5 dark:hover:bg-white/5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all shrink-0 cursor-pointer"
+            title="Refresh list"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
       </div>
 
       {/* Main Content Area */}
@@ -295,7 +360,7 @@ export default function AdminManagementPage() {
                 </p>
                 <button
                   onClick={fetchData}
-                  className="px-5 py-2.5 rounded-xl bg-gold-polished text-white text-xs font-bold uppercase tracking-wider shadow-md"
+                  className="px-5 py-2.5 rounded-xl bg-gold-polished text-white text-xs font-bold uppercase tracking-wider shadow-md cursor-pointer"
                 >
                   Retry Query
                 </button>
@@ -313,13 +378,19 @@ export default function AdminManagementPage() {
               <h3 className="text-lg font-bold mb-1 text-navy-deep dark:text-alabaster">
                 No Admin Accounts Found
               </h3>
-              <p className="text-xs text-slate-blue dark:text-platinum max-w-sm mx-auto opacity-70">
-                There are currently no admins awaiting approval or active in the database.
+              <p className="text-xs text-slate-blue dark:text-platinum max-w-sm mx-auto opacity-70 mb-5">
+                No administrators exist yet. Click below to invite your first admin.
               </p>
+              <button
+                onClick={openInviteModal}
+                className="px-5 py-2.5 rounded-xl bg-gold-polished text-white text-xs font-bold uppercase tracking-wider shadow-md inline-flex items-center gap-2 cursor-pointer"
+              >
+                <UserPlus className="w-4 h-4" /> Invite Admin
+              </button>
             </motion.div>
           ) : (
             <div className="w-full space-y-8">
-              {/* DESKTOP TABLE (lg+) */}
+              {/* DESKTOP TABLE */}
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -355,7 +426,6 @@ export default function AdminManagementPage() {
                           transition={{ delay: idx * 0.03 }}
                           className="border-b border-navy-deep/5 dark:border-white/5 last:border-0 hover:bg-navy-deep/[1%] dark:hover:bg-white/[1%] transition-colors"
                         >
-                          {/* Approval Status */}
                           <td className="px-5 xl:px-6 py-4 whitespace-nowrap">
                             {item.adminApproved ? (
                               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-bold uppercase bg-green-500/10 text-green-500 border border-green-500/20">
@@ -368,7 +438,6 @@ export default function AdminManagementPage() {
                             )}
                           </td>
 
-                          {/* Admin Details */}
                           <td className="px-5 xl:px-6 py-4 max-w-[220px]">
                             <div className="flex flex-col min-w-0">
                               <span className="text-xs font-bold text-navy-deep dark:text-alabaster truncate">
@@ -382,7 +451,6 @@ export default function AdminManagementPage() {
                             </div>
                           </td>
 
-                          {/* Workplaces List */}
                           <td className="px-5 xl:px-6 py-4 text-xs font-semibold text-slate-blue dark:text-platinum">
                             {item.workspaces && item.workspaces.length > 0 ? (
                               <div className="flex flex-col gap-1 max-w-[220px]">
@@ -398,7 +466,6 @@ export default function AdminManagementPage() {
                             )}
                           </td>
 
-                          {/* Scopes Badge Summary */}
                           <td className="px-5 xl:px-6 py-4">
                             {item.scopes && item.scopes.length > 0 ? (
                               <div className="flex flex-wrap gap-1 max-w-xs">
@@ -417,14 +484,13 @@ export default function AdminManagementPage() {
                             )}
                           </td>
 
-                          {/* Actions */}
                           <td className="px-5 xl:px-6 py-4 text-right whitespace-nowrap">
                             <div className="flex items-center justify-end gap-2">
                               {!item.adminApproved ? (
                                 <button
                                   onClick={() => openEditModal(item, 'approve')}
                                   disabled={submitting}
-                                  className="px-3 py-1.5 rounded-xl bg-green-500/10 text-green-500 border border-green-500/20 hover:bg-green-500/20 text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5"
+                                  className="px-3 py-1.5 rounded-xl bg-green-500/10 text-green-500 border border-green-500/20 hover:bg-green-500/20 text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer"
                                   title="Approve Admin"
                                 >
                                   <UserCheck className="w-3.5 h-3.5" /> Approve
@@ -433,7 +499,7 @@ export default function AdminManagementPage() {
                                 <button
                                   onClick={() => openEditModal(item, 'editAccess')}
                                   disabled={submitting}
-                                  className="px-3 py-1.5 rounded-xl border border-navy-deep/10 dark:border-white/10 hover:bg-navy-deep/5 dark:hover:bg-white/5 text-gold-polished dark:text-gold-metallic text-xs font-bold uppercase tracking-wider flex items-center gap-1.5"
+                                  className="px-3 py-1.5 rounded-xl border border-navy-deep/10 dark:border-white/10 hover:bg-navy-deep/5 dark:hover:bg-white/5 text-gold-polished dark:text-gold-metallic text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
                                   title="Edit Workplaces & Scopes"
                                 >
                                   <Edit2 className="w-3.5 h-3.5" /> Manage Access
@@ -443,7 +509,7 @@ export default function AdminManagementPage() {
                               <button
                                 onClick={() => handleRevertToCustomer(item.id, item.email)}
                                 disabled={submitting}
-                                className="p-2 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-all"
+                                className="p-2 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-all cursor-pointer"
                                 title="Demote to Customer Role"
                                 aria-label={`Demote ${item.email} to customer`}
                               >
@@ -458,7 +524,7 @@ export default function AdminManagementPage() {
                 </div>
               </motion.div>
 
-              {/* TABLET CARD GRID (md to lg) */}
+              {/* TABLET CARD GRID */}
               <div className="hidden md:grid lg:hidden grid-cols-2 gap-5 w-full">
                 {admins.map((item) => (
                   <AdminCard
@@ -472,7 +538,7 @@ export default function AdminManagementPage() {
                 ))}
               </div>
 
-              {/* MOBILE SWIPER VIEW (< md) */}
+              {/* MOBILE SWIPER */}
               <div className="block md:hidden w-full overflow-hidden">
                 <Swiper
                   modules={[Pagination]}
@@ -505,9 +571,9 @@ export default function AdminManagementPage() {
         </AnimatePresence>
       </div>
 
-      {/* ACCESS & APPROVAL CONFIGURATION MODAL */}
+      {/* COMBINED APPROVE / EDIT / INVITE MODAL */}
       <AnimatePresence>
-        {isModalOpen && selectedAdmin && (
+        {isModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4">
             <motion.div
               initial={{ opacity: 0 }}
@@ -523,35 +589,66 @@ export default function AdminManagementPage() {
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
               className="relative w-full max-w-2xl max-h-[92vh] sm:max-h-[88vh] overflow-hidden rounded-2xl sm:rounded-3xl border border-navy-deep/10 dark:border-white/10 bg-white dark:bg-canvas-dark shadow-2xl z-10 flex flex-col"
             >
-              {/* STICKY MODAL HEADER */}
+              {/* STICKY HEADER */}
               <div className="flex items-start justify-between gap-3 p-4 sm:p-6 pb-3 sm:pb-4 border-b border-navy-deep/10 dark:border-white/10 shrink-0">
                 <div className="min-w-0">
                   <h3 className="text-base sm:text-lg font-black uppercase tracking-wide flex items-center gap-2">
-                    <ShieldCheck className="w-5 h-5 text-gold-polished shrink-0" />
-                    <span className="truncate">
-                      {modalMode === 'approve' ? 'Approve Admin Account' : 'Edit Admin Access'}
-                    </span>
+                    {modalMode === 'invite' ? (
+                      <>
+                        <UserPlus className="w-5 h-5 text-gold-polished shrink-0" />
+                        <span>Invite Administrator</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShieldCheck className="w-5 h-5 text-gold-polished shrink-0" />
+                        <span>
+                          {modalMode === 'approve' ? 'Approve Admin Account' : 'Edit Admin Access'}
+                        </span>
+                      </>
+                    )}
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5 break-all">
-                    Configuring permissions &amp; workplaces for: <b>{selectedAdmin.email}</b>
+                    {modalMode === 'invite'
+                      ? 'Pre-configure assigned facilities and permission scopes for this invitee.'
+                      : `Configuring permissions for: ${selectedAdmin?.email}`}
                   </p>
                 </div>
                 <button
                   onClick={() => setIsModalOpen(false)}
                   aria-label="Close modal"
-                  className="p-2 rounded-xl hover:bg-navy-deep/5 dark:hover:bg-white/5 transition-colors shrink-0"
+                  className="p-2 rounded-xl hover:bg-navy-deep/5 dark:hover:bg-white/5 transition-colors shrink-0 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              {/* SCROLLABLE MODAL BODY + STICKY FOOTER */}
+              {/* SCROLLABLE BODY */}
               <form onSubmit={handleSaveModal} className="flex-1 min-h-0 flex flex-col">
                 <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
                   {actionError && (
                     <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold flex items-center gap-2">
                       <AlertCircle className="w-4 h-4 shrink-0" />
                       <span className="break-words">{actionError}</span>
+                    </div>
+                  )}
+
+                  {/* INVITE EMAIL INPUT (Only in invite mode) */}
+                  {modalMode === 'invite' && (
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1.5">
+                        Admin Email Address
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="email"
+                          value={inviteEmail}
+                          onChange={(e) => setInviteEmail(e.target.value)}
+                          placeholder="staff@company.com"
+                          required
+                          className="w-full pl-11 pr-4 py-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-navy-deep/[2%] dark:bg-white/[2%] text-xs focus:outline-none focus:border-gold-polished transition-all"
+                        />
+                      </div>
                     </div>
                   )}
 
@@ -576,7 +673,7 @@ export default function AdminManagementPage() {
                         <button
                           type="button"
                           onClick={handleSelectAllWorkplaces}
-                          className="text-gold-polished hover:underline"
+                          className="text-gold-polished hover:underline cursor-pointer"
                         >
                           Select All
                         </button>
@@ -584,7 +681,7 @@ export default function AdminManagementPage() {
                         <button
                           type="button"
                           onClick={handleClearAllWorkplaces}
-                          className="text-red-500 hover:underline"
+                          className="text-red-500 hover:underline cursor-pointer"
                         >
                           Clear All
                         </button>
@@ -602,7 +699,7 @@ export default function AdminManagementPage() {
                               type="button"
                               key={addr.id}
                               onClick={() => toggleWorkspace(addr.id)}
-                              className={`w-full text-left p-3 rounded-xl border text-xs flex items-center gap-2.5 transition-all min-w-0 ${
+                              className={`w-full text-left p-3 rounded-xl border text-xs flex items-center gap-2.5 transition-all min-w-0 cursor-pointer ${
                                 checked
                                   ? 'border-gold-polished/60 bg-gold-polished/10 font-bold'
                                   : 'border-navy-deep/5 dark:border-white/5 hover:border-gold-polished/20'
@@ -621,7 +718,7 @@ export default function AdminManagementPage() {
                     )}
                   </div>
 
-                  {/* 2. SCOPES MULTI-SELECT WITH CATEGORIES */}
+                  {/* 2. SCOPES MULTI-SELECT */}
                   <div>
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 mb-2">
                       <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
@@ -631,7 +728,7 @@ export default function AdminManagementPage() {
                         <button
                           type="button"
                           onClick={handleSelectAllScopes}
-                          className="text-gold-polished hover:underline"
+                          className="text-gold-polished hover:underline cursor-pointer"
                         >
                           Add All Scopes
                         </button>
@@ -639,7 +736,7 @@ export default function AdminManagementPage() {
                         <button
                           type="button"
                           onClick={handleClearAllScopes}
-                          className="text-red-500 hover:underline"
+                          className="text-red-500 hover:underline cursor-pointer"
                         >
                           Remove All Scopes
                         </button>
@@ -661,7 +758,7 @@ export default function AdminManagementPage() {
                                   type="button"
                                   key={scope}
                                   onClick={() => toggleScope(scope)}
-                                  className={`w-full text-left p-2.5 rounded-xl border text-xs flex items-start gap-2.5 transition-all min-w-0 ${
+                                  className={`w-full text-left p-2.5 rounded-xl border text-xs flex items-start gap-2.5 transition-all min-w-0 cursor-pointer ${
                                     checked
                                       ? 'border-gold-polished/60 bg-gold-polished/10'
                                       : 'border-navy-deep/5 dark:border-white/5 hover:border-gold-polished/20'
@@ -690,22 +787,26 @@ export default function AdminManagementPage() {
                   </div>
                 </div>
 
-                {/* STICKY MODAL FOOTER */}
+                {/* STICKY FOOTER */}
                 <div className="p-4 sm:p-6 pt-3 sm:pt-4 border-t border-navy-deep/10 dark:border-white/10 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 shrink-0 bg-white dark:bg-canvas-dark">
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-semibold uppercase hover:bg-navy-deep/5 transition-colors"
+                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-semibold uppercase hover:bg-navy-deep/5 transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider shadow-md hover:opacity-90 disabled:opacity-50 transition-opacity flex items-center justify-center gap-2"
+                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider shadow-md hover:opacity-90 disabled:opacity-50 transition-opacity flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {submitting && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
-                    {modalMode === 'approve' ? 'Approve Admin' : 'Save Access Changes'}
+                    {modalMode === 'invite'
+                      ? 'Send Admin Invitation'
+                      : modalMode === 'approve'
+                      ? 'Approve Admin'
+                      : 'Save Access Changes'}
                   </button>
                 </div>
               </form>
@@ -750,7 +851,7 @@ function AdminCard({
             disabled={submitting}
             title="Demote to Customer Role"
             aria-label={`Demote ${item.email} to customer`}
-            className="p-2 rounded-lg text-red-500 hover:bg-red-500/10 transition-colors"
+            className="p-2 rounded-lg text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
           >
             <UserMinus className="w-4 h-4" />
           </button>
@@ -812,7 +913,7 @@ function AdminCard({
           <button
             onClick={onApprove}
             disabled={submitting}
-            className="w-full py-2.5 rounded-xl bg-green-500/10 text-green-500 border border-green-500/20 hover:bg-green-500/20 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5"
+            className="w-full py-2.5 rounded-xl bg-green-500/10 text-green-500 border border-green-500/20 hover:bg-green-500/20 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <UserCheck className="w-4 h-4" /> Approve Admin
           </button>
@@ -820,7 +921,7 @@ function AdminCard({
           <button
             onClick={onEditAccess}
             disabled={submitting}
-            className="w-full py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 hover:bg-navy-deep/5 dark:hover:bg-white/5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 text-gold-polished dark:text-gold-metallic"
+            className="w-full py-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 hover:bg-navy-deep/5 dark:hover:bg-white/5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 text-gold-polished dark:text-gold-metallic cursor-pointer"
           >
             <Edit2 className="w-4 h-4" /> Manage Access
           </button>
