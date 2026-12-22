@@ -20,6 +20,7 @@ import {
   Building2,
   Clock,
   MapPin,
+  ShieldCheck,
 } from 'lucide-react';
 import { useCart, CartItem, DeliveryMode } from '@/context/cart-context';
 import Link from 'next/link';
@@ -27,6 +28,14 @@ import Link from 'next/link';
 interface CartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
+}
+
+interface SubmittedGroup {
+  groupId: string;
+  deliveryMode: string;
+  processingRuleName: string;
+  pickdeliverycode: string | null;
+  items: { name: string; quantity: number }[];
 }
 
 export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
@@ -52,14 +61,12 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
     stackLoading,
   } = useCart();
 
-  // Lazy fetch the stack when the drawer opens for the first time
   useEffect(() => {
     if (isOpen && !stack && !stackLoading) {
       fetchStack();
     }
   }, [isOpen, stack, stackLoading, fetchStack]);
 
-  // Auto-close the cart modal whenever the user navigates to another page (e.g. /profile)
   useEffect(() => {
     if (prevPathnameRef.current !== pathname) {
       prevPathnameRef.current = pathname;
@@ -75,10 +82,12 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // Order submitted confirmation modal state
+  // Modal State storing created groups, items & pickup codes
   const [submittedModal, setSubmittedModal] = useState<{
     open: boolean;
     hasPickup: boolean;
+    orderId?: string;
+    deliveryGroups?: SubmittedGroup[];
   }>({ open: false, hasPickup: false });
 
   // Bulk options states
@@ -145,7 +154,6 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
         throw new Error('Missing phone or currency');
       }
 
-      // Check BEFORE clearing cart whether any item uses pickup ('pick' or 'both')
       const hasPickup = items.some(
         (item) => item.deliveryMode === 'pick' || item.deliveryMode === 'both'
       );
@@ -184,17 +192,23 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
         body: JSON.stringify(payload),
       });
 
+      const resData = await res.json().catch(() => ({}));
+
       if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || 'Could not place order. Please try again.');
+        throw new Error(resData.message || 'Could not place order. Please try again.');
       }
 
-      // Success → clear cart, close drawer, and show animated confirmation modal
       clearCart();
       setSelectedItemIds([]);
       setDiscountInput('');
       onClose();
-      setSubmittedModal({ open: true, hasPickup });
+
+      setSubmittedModal({
+        open: true,
+        hasPickup,
+        orderId: resData.orderId,
+        deliveryGroups: resData.deliveryGroups || [],
+      });
     } catch (err: any) {
       setSubmitError(err.message || 'Something went wrong. Give it another try.');
     } finally {
@@ -208,7 +222,6 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
       <AnimatePresence>
         {isOpen && (
           <>
-            {/* Backdrop */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -217,7 +230,6 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
               className="fixed inset-0 z-[60] bg-navy-deep/40 backdrop-blur-sm"
             />
 
-            {/* Drawer Panel */}
             <motion.div
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
@@ -257,7 +269,6 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                 </div>
               </div>
 
-              {/* Empty Cart */}
               {items.length === 0 ? (
                 <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-8 text-center">
                   <ShoppingBag className="w-16 h-16 text-slate-300 dark:text-white/10 stroke-[1] mb-4" />
@@ -273,9 +284,8 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                 </div>
               ) : (
                 <>
-                  {/* Scrollable Item Area */}
                   <div className="flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-5 space-y-4 sm:space-y-5">
-                    {/* Bulk edit controls */}
+                    {/* Bulk Actions */}
                     <div className="p-3.5 sm:p-4 rounded-2xl border border-navy-deep/5 dark:border-white/5 bg-navy-deep/[2%] dark:bg-white/[2%] space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <button
@@ -357,7 +367,7 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                       )}
                     </div>
 
-                    {/* Individual item cards */}
+                    {/* Cart Items */}
                     {items.map((item) => {
                       const hasPickError =
                         (item.deliveryMode === 'pick' || item.deliveryMode === 'both') &&
@@ -405,7 +415,6 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                                 onClick={() => duplicateItem(item.id)}
                                 className="p-2 sm:p-1.5 rounded-lg hover:bg-navy-deep/5 dark:hover:bg-white/5"
                                 title="Duplicate"
-                                aria-label="Duplicate item"
                               >
                                 <Copy className="w-3.5 h-3.5" />
                               </button>
@@ -413,14 +422,12 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                                 onClick={() => removeItem(item.id)}
                                 className="p-2 sm:p-1.5 rounded-lg text-red-500 hover:bg-red-500/10"
                                 title="Remove"
-                                aria-label="Remove item"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
                           </div>
 
-                          {/* Options for each item */}
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                             <div className="min-w-0">
                               <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
@@ -432,9 +439,7 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                                   updateItem(item.id, { processingRuleId: e.target.value })
                                 }
                                 className={`w-full p-2.5 sm:p-2 text-sm sm:text-xs rounded-xl bg-white dark:bg-canvas-dark border ${
-                                  hasRuleError
-                                    ? 'border-red-500'
-                                    : 'border-navy-deep/10 dark:border-white/10'
+                                  hasRuleError ? 'border-red-500' : 'border-navy-deep/10 dark:border-white/10'
                                 }`}
                               >
                                 <option value="">Choose one</option>
@@ -468,9 +473,7 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                                   updateItem(item.id, updates);
                                 }}
                                 className={`w-full p-2.5 sm:p-2 text-sm sm:text-xs rounded-xl bg-white dark:bg-canvas-dark border ${
-                                  hasDeliveryError
-                                    ? 'border-red-500'
-                                    : 'border-navy-deep/10 dark:border-white/10'
+                                  hasDeliveryError ? 'border-red-500' : 'border-navy-deep/10 dark:border-white/10'
                                 }`}
                               >
                                 <option value="">Choose one</option>
@@ -481,7 +484,6 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                               </select>
                             </div>
 
-                            {/* Address selectors */}
                             {(item.deliveryMode === 'pick' || item.deliveryMode === 'both') && (
                               <div className="sm:col-span-2 min-w-0">
                                 <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
@@ -493,9 +495,7 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                                     updateItem(item.id, { pickAddressId: e.target.value })
                                   }
                                   className={`w-full p-2.5 sm:p-2 text-sm sm:text-xs rounded-xl bg-white dark:bg-canvas-dark border ${
-                                    hasPickError
-                                      ? 'border-red-500'
-                                      : 'border-navy-deep/10 dark:border-white/10'
+                                    hasPickError ? 'border-red-500' : 'border-navy-deep/10 dark:border-white/10'
                                   }`}
                                 >
                                   <option value="">Select your pickup address</option>
@@ -519,9 +519,7 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                                     updateItem(item.id, { returnAddressId: e.target.value })
                                   }
                                   className={`w-full p-2.5 sm:p-2 text-sm sm:text-xs rounded-xl bg-white dark:bg-canvas-dark border ${
-                                    hasReturnError
-                                      ? 'border-red-500'
-                                      : 'border-navy-deep/10 dark:border-white/10'
+                                    hasReturnError ? 'border-red-500' : 'border-navy-deep/10 dark:border-white/10'
                                   }`}
                                 >
                                   <option value="">Select your delivery address</option>
@@ -535,7 +533,6 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                             )}
                           </div>
 
-                          {/* Address missing warning or Add New Address helper (both close the drawer!) */}
                           {(hasPickError || hasReturnError) ? (
                             <div className="p-2.5 text-[11px] bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 rounded-xl flex items-start sm:items-center gap-2">
                               <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 sm:mt-0" />
@@ -567,7 +564,6 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                             </div>
                           ) : null}
 
-                          {/* Quantity control */}
                           <div className="flex items-center justify-between border-t border-navy-deep/5 dark:border-white/5 pt-3">
                             <span className="text-xs font-semibold text-slate-400">Quantity</span>
                             <div className="flex items-center gap-2">
@@ -599,9 +595,8 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                     })}
                   </div>
 
-                  {/* Checkout section */}
+                  {/* Checkout Footer */}
                   <div className="p-4 sm:p-5 border-t border-navy-deep/10 dark:border-white/10 bg-white dark:bg-canvas-dark space-y-3 sm:space-y-3.5 shrink-0 max-h-[52dvh] overflow-y-auto">
-                    {/* Phone number */}
                     <div>
                       <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
                         Phone number <span className="text-red-500">*</span>
@@ -612,9 +607,7 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="e.g. +2348000000000"
                         className={`w-full px-3.5 py-2.5 rounded-xl border ${
-                          errors.phone
-                            ? 'border-red-500'
-                            : 'border-navy-deep/10 dark:border-white/10'
+                          errors.phone ? 'border-red-500' : 'border-navy-deep/10 dark:border-white/10'
                         } bg-white/40 dark:bg-navy-deep/40 text-sm sm:text-xs focus:outline-none focus:border-gold-polished`}
                       />
                       {errors.phone && (
@@ -622,7 +615,6 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                       )}
                     </div>
 
-                    {/* Discount code */}
                     <div className="flex gap-2">
                       <input
                         type="text"
@@ -639,7 +631,6 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                       </button>
                     </div>
 
-                    {/* Totals */}
                     <div className="space-y-1.5 text-xs font-semibold">
                       <div className="flex justify-between gap-2">
                         <span>Cleaning total</span>
@@ -710,7 +701,6 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                       </div>
                     </div>
 
-                    {/* Error alert */}
                     {submitError && (
                       <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs flex items-start gap-2">
                         <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -718,7 +708,6 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                       </div>
                     )}
 
-                    {/* Place order button */}
                     <button
                       onClick={handleCheckout}
                       disabled={!isValid || isSubmitting}
@@ -752,7 +741,7 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.92, y: 16 }}
               transition={{ type: 'spring', stiffness: 260, damping: 22 }}
-              className="relative z-10 w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-3xl border border-gold-polished/30 bg-white dark:bg-canvas-dark p-6 sm:p-8 shadow-2xl text-center space-y-5"
+              className="relative z-10 w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl border border-gold-polished/30 bg-white dark:bg-canvas-dark p-5 sm:p-7 shadow-2xl text-center space-y-4"
             >
               <button
                 type="button"
@@ -763,89 +752,122 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                 <X className="w-4 h-4" />
               </button>
 
-              {/* Animated Success Badge */}
-              <div className="relative mx-auto flex h-20 w-20 items-center justify-center">
+              {/* Animated Badge */}
+              <div className="relative mx-auto flex h-16 w-16 items-center justify-center">
                 <motion.span
                   initial={{ scale: 0.7, opacity: 0.8 }}
                   animate={{ scale: [0.9, 1.38, 0.9], opacity: [0.6, 0, 0.6] }}
                   transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
                   className="absolute inset-0 rounded-full bg-emerald-500/20"
                 />
-                <motion.div
-                  initial={{ scale: 0, rotate: -20 }}
-                  animate={{ scale: 1, rotate: 0 }}
-                  transition={{ type: 'spring', stiffness: 300, damping: 16, delay: 0.1 }}
-                  className="relative flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/30"
-                >
-                  <Check className="w-10 h-10 stroke-[3]" />
-                </motion.div>
+                <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/30">
+                  <Check className="w-8 h-8 stroke-[3]" />
+                </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-1">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                   <Clock className="w-3 h-3 animate-pulse shrink-0" />
                   Awaiting Staff Confirmation
                 </span>
 
-                <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tight">
+                <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">
                   Order{' '}
                   <span className="bg-gradient-to-r from-gold-polished via-gold-metallic to-gold-pastel bg-clip-text text-transparent">
                     Submitted!
                   </span>
                 </h2>
+                {submittedModal.orderId && (
+                  <p className="text-xs font-mono font-bold text-slate-400">
+                    Order ID: #{submittedModal.orderId}
+                  </p>
+                )}
               </div>
 
-              {/* Delivery-Mode Aware Message */}
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-                className="p-4 rounded-2xl border border-navy-deep/10 dark:border-white/10 bg-navy-deep/[3%] dark:bg-white/[3%] text-left flex items-start gap-3"
-              >
-                <div className="p-2.5 rounded-xl bg-gold-polished/15 text-gold-polished dark:text-gold-metallic shrink-0">
-                  {submittedModal.hasPickup ? (
-                    <Truck className="w-5 h-5" />
-                  ) : (
-                    <Building2 className="w-5 h-5" />
-                  )}
+              {/* Delivery Groups with Pick Codes & Sub-order Items */}
+              {submittedModal.deliveryGroups && submittedModal.deliveryGroups.length > 0 && (
+                <div className="space-y-3 text-left max-h-64 overflow-y-auto pr-1">
+                  {submittedModal.deliveryGroups.map((group) => {
+                    const hasPickCode = !!group.pickdeliverycode;
+                    return (
+                      <div
+                        key={group.groupId}
+                        className="p-3.5 rounded-2xl border border-navy-deep/10 dark:border-white/10 bg-navy-deep/[2%] dark:bg-white/[2%] space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 border-b border-navy-deep/5 dark:border-white/5 pb-2">
+                          <span className="text-xs font-black uppercase text-navy-deep dark:text-alabaster">
+                            {group.processingRuleName} ({group.deliveryMode})
+                          </span>
+                          <span className="text-[10px] font-mono text-slate-400">
+                            {group.groupId}
+                          </span>
+                        </div>
+
+                        {/* Pickup Code Display */}
+                        {hasPickCode && (
+                          <div className="p-2.5 rounded-xl bg-gold-polished/10 border border-gold-polished/30 flex items-center justify-between gap-2">
+                            <div>
+                              <span className="text-[10px] font-black uppercase tracking-widest text-gold-polished flex items-center gap-1">
+                                <ShieldCheck className="w-3 h-3" /> Pickup Security Code
+                              </span>
+                              <span className="text-base font-mono font-black text-navy-deep dark:text-white tracking-widest">
+                                {group.pickdeliverycode}
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-semibold text-slate-500 max-w-[130px] text-right">
+                              Give to rider upon pickup
+                            </span>
+                          </div>
+                        )}
+
+                        {/* List items under this group */}
+                        <div className="space-y-1">
+                          <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">
+                            Items in Bag:
+                          </span>
+                          <ul className="text-xs space-y-1">
+                            {group.items.map((it, idx) => (
+                              <li key={idx} className="flex justify-between items-center text-slate-600 dark:text-slate-300">
+                                <span>{it.name}</span>
+                                <span className="font-bold text-slate-400">×{it.quantity}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-                <p className="text-xs sm:text-sm leading-relaxed text-slate-blue dark:text-platinum">
+              )}
+
+              {/* Informational Message */}
+              <div className="p-3 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-navy-deep/[2%] dark:bg-white/[2%] text-left flex items-start gap-2.5">
+                <div className="p-2 rounded-lg bg-gold-polished/15 text-gold-polished shrink-0 mt-0.5">
+                  {submittedModal.hasPickup ? <Truck className="w-4 h-4" /> : <Building2 className="w-4 h-4" />}
+                </div>
+                <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                   {submittedModal.hasPickup ? (
-                    <>
-                      Your order is awaiting confirmation from our staff. A staff member will come
-                      around to collect your clothes, and{' '}
-                      <strong className="text-navy-deep dark:text-alabaster">
-                        payment happens seamlessly afterwards
-                      </strong>
-                      .
-                    </>
+                    <>Staff will verify your laundry before confirming payment. Keep your pickup code ready for our rider.</>
                   ) : (
-                    <>
-                      Your order is awaiting confirmation from our staff. Your order will be
-                      confirmed when you come to the office, and{' '}
-                      <strong className="text-navy-deep dark:text-alabaster">
-                        payment happens seamlessly afterwards
-                      </strong>
-                      .
-                    </>
+                    <>Bring your items to our facility for staff confirmation. Payment happens seamlessly afterwards.</>
                   )}
                 </p>
-              </motion.div>
+              </div>
 
-              <div className="flex flex-col-reverse sm:flex-row gap-2.5 pt-1">
+              <div className="flex flex-col-reverse sm:flex-row gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setSubmittedModal((p) => ({ ...p, open: false }))}
-                  className="w-full sm:flex-1 py-3 px-4 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-bold uppercase tracking-wider hover:bg-navy-deep/5 dark:hover:bg-white/5 transition-colors"
+                  className="w-full sm:flex-1 py-2.5 px-3 rounded-xl border border-navy-deep/10 dark:border-white/10 text-xs font-bold uppercase tracking-wider hover:bg-navy-deep/5 transition-colors"
                 >
                   Continue Browsing
                 </button>
                 <Link
                   href="/orders"
                   onClick={() => setSubmittedModal((p) => ({ ...p, open: false }))}
-                  className="w-full sm:flex-1 py-3 px-4 rounded-xl bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark text-xs font-bold uppercase tracking-wider shadow-lg hover:opacity-90 transition-opacity inline-flex items-center justify-center gap-1.5"
+                  className="w-full sm:flex-1 py-2.5 px-3 rounded-xl bg-gold-polished text-white text-xs font-bold uppercase tracking-wider shadow-lg hover:opacity-90 inline-flex items-center justify-center gap-1.5"
                 >
-                  View My Orders <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                  View Orders <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
             </motion.div>

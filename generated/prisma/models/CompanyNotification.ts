@@ -207,6 +207,7 @@ export type CompanyNotificationWhereInput = {
   createdAt?: Prisma.DateTimeFilter<"CompanyNotification"> | Date | string
   companyAddressId?: Prisma.StringNullableFilter<"CompanyNotification"> | string | null
   companyAddress?: Prisma.XOR<Prisma.CompanyAddressNullableScalarRelationFilter, Prisma.CompanyAddressWhereInput> | null
+  reads?: Prisma.CompanyNotificationReadListRelationFilter
 }
 
 export type CompanyNotificationOrderByWithRelationInput = {
@@ -219,6 +220,7 @@ export type CompanyNotificationOrderByWithRelationInput = {
   createdAt?: Prisma.SortOrder
   companyAddressId?: Prisma.SortOrderInput | Prisma.SortOrder
   companyAddress?: Prisma.CompanyAddressOrderByWithRelationInput
+  reads?: Prisma.CompanyNotificationReadOrderByRelationAggregateInput
 }
 
 export type CompanyNotificationWhereUniqueInput = Prisma.AtLeast<{
@@ -234,6 +236,7 @@ export type CompanyNotificationWhereUniqueInput = Prisma.AtLeast<{
   createdAt?: Prisma.DateTimeFilter<"CompanyNotification"> | Date | string
   companyAddressId?: Prisma.StringNullableFilter<"CompanyNotification"> | string | null
   companyAddress?: Prisma.XOR<Prisma.CompanyAddressNullableScalarRelationFilter, Prisma.CompanyAddressWhereInput> | null
+  reads?: Prisma.CompanyNotificationReadListRelationFilter
 }, "id">
 
 export type CompanyNotificationOrderByWithAggregationInput = {
@@ -273,6 +276,7 @@ export type CompanyNotificationCreateInput = {
   read?: boolean
   createdAt?: Date | string
   companyAddress?: Prisma.CompanyAddressCreateNestedOneWithoutNotificationsInput
+  reads?: Prisma.CompanyNotificationReadCreateNestedManyWithoutCompanyNotificationInput
 }
 
 export type CompanyNotificationUncheckedCreateInput = {
@@ -284,6 +288,7 @@ export type CompanyNotificationUncheckedCreateInput = {
   read?: boolean
   createdAt?: Date | string
   companyAddressId?: string | null
+  reads?: Prisma.CompanyNotificationReadUncheckedCreateNestedManyWithoutCompanyNotificationInput
 }
 
 export type CompanyNotificationUpdateInput = {
@@ -295,6 +300,7 @@ export type CompanyNotificationUpdateInput = {
   read?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   companyAddress?: Prisma.CompanyAddressUpdateOneWithoutNotificationsNestedInput
+  reads?: Prisma.CompanyNotificationReadUpdateManyWithoutCompanyNotificationNestedInput
 }
 
 export type CompanyNotificationUncheckedUpdateInput = {
@@ -306,6 +312,7 @@ export type CompanyNotificationUncheckedUpdateInput = {
   read?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   companyAddressId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reads?: Prisma.CompanyNotificationReadUncheckedUpdateManyWithoutCompanyNotificationNestedInput
 }
 
 export type CompanyNotificationCreateManyInput = {
@@ -383,6 +390,11 @@ export type CompanyNotificationMinOrderByAggregateInput = {
   companyAddressId?: Prisma.SortOrder
 }
 
+export type CompanyNotificationScalarRelationFilter = {
+  is?: Prisma.CompanyNotificationWhereInput
+  isNot?: Prisma.CompanyNotificationWhereInput
+}
+
 export type CompanyNotificationCreateNestedManyWithoutCompanyAddressInput = {
   create?: Prisma.XOR<Prisma.CompanyNotificationCreateWithoutCompanyAddressInput, Prisma.CompanyNotificationUncheckedCreateWithoutCompanyAddressInput> | Prisma.CompanyNotificationCreateWithoutCompanyAddressInput[] | Prisma.CompanyNotificationUncheckedCreateWithoutCompanyAddressInput[]
   connectOrCreate?: Prisma.CompanyNotificationCreateOrConnectWithoutCompanyAddressInput | Prisma.CompanyNotificationCreateOrConnectWithoutCompanyAddressInput[]
@@ -425,6 +437,20 @@ export type CompanyNotificationUncheckedUpdateManyWithoutCompanyAddressNestedInp
   deleteMany?: Prisma.CompanyNotificationScalarWhereInput | Prisma.CompanyNotificationScalarWhereInput[]
 }
 
+export type CompanyNotificationCreateNestedOneWithoutReadsInput = {
+  create?: Prisma.XOR<Prisma.CompanyNotificationCreateWithoutReadsInput, Prisma.CompanyNotificationUncheckedCreateWithoutReadsInput>
+  connectOrCreate?: Prisma.CompanyNotificationCreateOrConnectWithoutReadsInput
+  connect?: Prisma.CompanyNotificationWhereUniqueInput
+}
+
+export type CompanyNotificationUpdateOneRequiredWithoutReadsNestedInput = {
+  create?: Prisma.XOR<Prisma.CompanyNotificationCreateWithoutReadsInput, Prisma.CompanyNotificationUncheckedCreateWithoutReadsInput>
+  connectOrCreate?: Prisma.CompanyNotificationCreateOrConnectWithoutReadsInput
+  upsert?: Prisma.CompanyNotificationUpsertWithoutReadsInput
+  connect?: Prisma.CompanyNotificationWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.CompanyNotificationUpdateToOneWithWhereWithoutReadsInput, Prisma.CompanyNotificationUpdateWithoutReadsInput>, Prisma.CompanyNotificationUncheckedUpdateWithoutReadsInput>
+}
+
 export type CompanyNotificationCreateWithoutCompanyAddressInput = {
   id?: string
   title: string
@@ -433,6 +459,7 @@ export type CompanyNotificationCreateWithoutCompanyAddressInput = {
   orderId?: string | null
   read?: boolean
   createdAt?: Date | string
+  reads?: Prisma.CompanyNotificationReadCreateNestedManyWithoutCompanyNotificationInput
 }
 
 export type CompanyNotificationUncheckedCreateWithoutCompanyAddressInput = {
@@ -443,6 +470,7 @@ export type CompanyNotificationUncheckedCreateWithoutCompanyAddressInput = {
   orderId?: string | null
   read?: boolean
   createdAt?: Date | string
+  reads?: Prisma.CompanyNotificationReadUncheckedCreateNestedManyWithoutCompanyNotificationInput
 }
 
 export type CompanyNotificationCreateOrConnectWithoutCompanyAddressInput = {
@@ -485,6 +513,66 @@ export type CompanyNotificationScalarWhereInput = {
   companyAddressId?: Prisma.StringNullableFilter<"CompanyNotification"> | string | null
 }
 
+export type CompanyNotificationCreateWithoutReadsInput = {
+  id?: string
+  title: string
+  message: string
+  type: string
+  orderId?: string | null
+  read?: boolean
+  createdAt?: Date | string
+  companyAddress?: Prisma.CompanyAddressCreateNestedOneWithoutNotificationsInput
+}
+
+export type CompanyNotificationUncheckedCreateWithoutReadsInput = {
+  id?: string
+  title: string
+  message: string
+  type: string
+  orderId?: string | null
+  read?: boolean
+  createdAt?: Date | string
+  companyAddressId?: string | null
+}
+
+export type CompanyNotificationCreateOrConnectWithoutReadsInput = {
+  where: Prisma.CompanyNotificationWhereUniqueInput
+  create: Prisma.XOR<Prisma.CompanyNotificationCreateWithoutReadsInput, Prisma.CompanyNotificationUncheckedCreateWithoutReadsInput>
+}
+
+export type CompanyNotificationUpsertWithoutReadsInput = {
+  update: Prisma.XOR<Prisma.CompanyNotificationUpdateWithoutReadsInput, Prisma.CompanyNotificationUncheckedUpdateWithoutReadsInput>
+  create: Prisma.XOR<Prisma.CompanyNotificationCreateWithoutReadsInput, Prisma.CompanyNotificationUncheckedCreateWithoutReadsInput>
+  where?: Prisma.CompanyNotificationWhereInput
+}
+
+export type CompanyNotificationUpdateToOneWithWhereWithoutReadsInput = {
+  where?: Prisma.CompanyNotificationWhereInput
+  data: Prisma.XOR<Prisma.CompanyNotificationUpdateWithoutReadsInput, Prisma.CompanyNotificationUncheckedUpdateWithoutReadsInput>
+}
+
+export type CompanyNotificationUpdateWithoutReadsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  title?: Prisma.StringFieldUpdateOperationsInput | string
+  message?: Prisma.StringFieldUpdateOperationsInput | string
+  type?: Prisma.StringFieldUpdateOperationsInput | string
+  orderId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  read?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  companyAddress?: Prisma.CompanyAddressUpdateOneWithoutNotificationsNestedInput
+}
+
+export type CompanyNotificationUncheckedUpdateWithoutReadsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  title?: Prisma.StringFieldUpdateOperationsInput | string
+  message?: Prisma.StringFieldUpdateOperationsInput | string
+  type?: Prisma.StringFieldUpdateOperationsInput | string
+  orderId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  read?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  companyAddressId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+}
+
 export type CompanyNotificationCreateManyCompanyAddressInput = {
   id?: string
   title: string
@@ -503,6 +591,7 @@ export type CompanyNotificationUpdateWithoutCompanyAddressInput = {
   orderId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   read?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  reads?: Prisma.CompanyNotificationReadUpdateManyWithoutCompanyNotificationNestedInput
 }
 
 export type CompanyNotificationUncheckedUpdateWithoutCompanyAddressInput = {
@@ -513,6 +602,7 @@ export type CompanyNotificationUncheckedUpdateWithoutCompanyAddressInput = {
   orderId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   read?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  reads?: Prisma.CompanyNotificationReadUncheckedUpdateManyWithoutCompanyNotificationNestedInput
 }
 
 export type CompanyNotificationUncheckedUpdateManyWithoutCompanyAddressInput = {
@@ -526,6 +616,35 @@ export type CompanyNotificationUncheckedUpdateManyWithoutCompanyAddressInput = {
 }
 
 
+/**
+ * Count Type CompanyNotificationCountOutputType
+ */
+
+export type CompanyNotificationCountOutputType = {
+  reads: number
+}
+
+export type CompanyNotificationCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  reads?: boolean | CompanyNotificationCountOutputTypeCountReadsArgs
+}
+
+/**
+ * CompanyNotificationCountOutputType without action
+ */
+export type CompanyNotificationCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the CompanyNotificationCountOutputType
+   */
+  select?: Prisma.CompanyNotificationCountOutputTypeSelect<ExtArgs> | null
+}
+
+/**
+ * CompanyNotificationCountOutputType without action
+ */
+export type CompanyNotificationCountOutputTypeCountReadsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.CompanyNotificationReadWhereInput
+}
+
 
 export type CompanyNotificationSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -537,6 +656,8 @@ export type CompanyNotificationSelect<ExtArgs extends runtime.Types.Extensions.I
   createdAt?: boolean
   companyAddressId?: boolean
   companyAddress?: boolean | Prisma.CompanyNotification$companyAddressArgs<ExtArgs>
+  reads?: boolean | Prisma.CompanyNotification$readsArgs<ExtArgs>
+  _count?: boolean | Prisma.CompanyNotificationCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["companyNotification"]>
 
 export type CompanyNotificationSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -577,6 +698,8 @@ export type CompanyNotificationSelectScalar = {
 export type CompanyNotificationOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "title" | "message" | "type" | "orderId" | "read" | "createdAt" | "companyAddressId", ExtArgs["result"]["companyNotification"]>
 export type CompanyNotificationInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   companyAddress?: boolean | Prisma.CompanyNotification$companyAddressArgs<ExtArgs>
+  reads?: boolean | Prisma.CompanyNotification$readsArgs<ExtArgs>
+  _count?: boolean | Prisma.CompanyNotificationCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type CompanyNotificationIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   companyAddress?: boolean | Prisma.CompanyNotification$companyAddressArgs<ExtArgs>
@@ -589,6 +712,7 @@ export type $CompanyNotificationPayload<ExtArgs extends runtime.Types.Extensions
   name: "CompanyNotification"
   objects: {
     companyAddress: Prisma.$CompanyAddressPayload<ExtArgs> | null
+    reads: Prisma.$CompanyNotificationReadPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -994,6 +1118,7 @@ readonly fields: CompanyNotificationFieldRefs;
 export interface Prisma__CompanyNotificationClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   companyAddress<T extends Prisma.CompanyNotification$companyAddressArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.CompanyNotification$companyAddressArgs<ExtArgs>>): Prisma.Prisma__CompanyAddressClient<runtime.Types.Result.GetResult<Prisma.$CompanyAddressPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+  reads<T extends Prisma.CompanyNotification$readsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.CompanyNotification$readsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$CompanyNotificationReadPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1448,6 +1573,30 @@ export type CompanyNotification$companyAddressArgs<ExtArgs extends runtime.Types
    */
   include?: Prisma.CompanyAddressInclude<ExtArgs> | null
   where?: Prisma.CompanyAddressWhereInput
+}
+
+/**
+ * CompanyNotification.reads
+ */
+export type CompanyNotification$readsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the CompanyNotificationRead
+   */
+  select?: Prisma.CompanyNotificationReadSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the CompanyNotificationRead
+   */
+  omit?: Prisma.CompanyNotificationReadOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.CompanyNotificationReadInclude<ExtArgs> | null
+  where?: Prisma.CompanyNotificationReadWhereInput
+  orderBy?: Prisma.CompanyNotificationReadOrderByWithRelationInput | Prisma.CompanyNotificationReadOrderByWithRelationInput[]
+  cursor?: Prisma.CompanyNotificationReadWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.CompanyNotificationReadScalarFieldEnum | Prisma.CompanyNotificationReadScalarFieldEnum[]
 }
 
 /**

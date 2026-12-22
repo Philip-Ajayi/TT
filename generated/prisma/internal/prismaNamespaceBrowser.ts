@@ -75,6 +75,7 @@ export const ModelName = {
   CustomerOrderSequence: 'CustomerOrderSequence',
   OrderNumberCounter: 'OrderNumberCounter',
   CompanyNotification: 'CompanyNotification',
+  CompanyNotificationRead: 'CompanyNotificationRead',
   Expense: 'Expense'
 } as const
 
@@ -405,6 +406,16 @@ export const CompanyNotificationScalarFieldEnum = {
 } as const
 
 export type CompanyNotificationScalarFieldEnum = (typeof CompanyNotificationScalarFieldEnum)[keyof typeof CompanyNotificationScalarFieldEnum]
+
+
+export const CompanyNotificationReadScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  companyNotificationId: 'companyNotificationId',
+  readAt: 'readAt'
+} as const
+
+export type CompanyNotificationReadScalarFieldEnum = (typeof CompanyNotificationReadScalarFieldEnum)[keyof typeof CompanyNotificationReadScalarFieldEnum]
 
 
 export const ExpenseScalarFieldEnum = {

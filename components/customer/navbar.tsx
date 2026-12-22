@@ -1,17 +1,42 @@
 // components/customer/navbar.tsx
 'use client';
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import Image from "next/image";
-import { ShoppingBasket, Sun, Moon, Coins, Menu, X, User, ChevronDown, LogOut } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  ShoppingBasket,
+  Sun,
+  Moon,
+  Coins,
+  Menu,
+  X,
+  User,
+  ChevronDown,
+  LogOut,
+  Bell,
+  Check,
+  CheckCheck,
+  ExternalLink,
+} from "lucide-react";
 import { useCart, CurrencyInfo } from "@/context/cart-context";
 import { useSession, signOut } from "next-auth/react";
 import { motion, AnimatePresence } from "framer-motion";
 import CartDrawer from "./cart";
 
+interface CustomerNotification {
+  id: string;
+  title: string;
+  message: string;
+  read: boolean;
+  orderId?: string | null;
+  createdAt: string;
+}
+
 export default function Navbar() {
+  const router = useRouter();
   const { theme, setTheme } = useTheme();
   const { items, currency, setCurrency, stack, fetchStack, stackLoading } = useCart();
   const { data: session } = useSession();
@@ -20,6 +45,26 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+
+  // Notification State
+  const [notifications, setNotifications] = useState<CustomerNotification[]>([]);
+  const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [notificationsOpen, setNotificationsOpen] = useState<boolean>(false);
+  const notifRef = useRef<HTMLDivElement>(null);
+
+  const fetchNotifications = async () => {
+    if (!session?.user) return;
+    try {
+      const res = await fetch('/api/notifications');
+      if (res.ok) {
+        const data = await res.json();
+        setNotifications(data.notifications || []);
+        setUnreadCount(data.unreadCount || 0);
+      }
+    } catch (e) {
+      console.error('Failed to fetch notifications', e);
+    }
+  };
 
   useEffect(() => {
     setMounted(true);
@@ -36,11 +81,56 @@ export default function Navbar() {
   }, [stack, setCurrency]);
 
   useEffect(() => {
-    if (stack?.currencies && !currency) {
-      const fallback = stack.currencies.find((c) => c.multiplier === 1.0) || stack.currencies[0];
-      if (fallback) setCurrency(fallback);
+    if (session?.user) {
+      fetchNotifications();
+      const interval = setInterval(fetchNotifications, 30000); // Poll every 30s
+      return () => clearInterval(interval);
     }
-  }, [stack, currency, setCurrency]);
+  }, [session]);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotificationsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleMarkAsRead = async (notificationId: string, orderId?: string | null) => {
+    try {
+      await fetch('/api/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notificationId }),
+      });
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
+      );
+      setUnreadCount((c) => Math.max(0, c - 1));
+      if (orderId) {
+        setNotificationsOpen(false);
+        router.push(`/orders/${orderId}`);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleMarkAllAsRead = async () => {
+    try {
+      await fetch('/api/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ markAll: true }),
+      });
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      setUnreadCount(0);
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   const handleCurrencyChange = (curr: CurrencyInfo) => {
     setCurrency(curr);
@@ -52,16 +142,6 @@ export default function Navbar() {
     if (!stack && !stackLoading) fetchStack();
     setMobileMenuOpen(false);
     setCartDrawerOpen(true);
-  };
-
-  const handleCurrencyToggle = () => {
-    if (!stack && !stackLoading) fetchStack();
-    setCurrencyDropdownOpen(!currencyDropdownOpen);
-  };
-
-  const handleMobileMenuToggle = () => {
-    if (!mobileMenuOpen && !stack && !stackLoading) fetchStack();
-    setMobileMenuOpen(!mobileMenuOpen);
   };
 
   const totalCartQuantity = items.reduce((acc, currentItem) => acc + currentItem.quantity, 0);
@@ -117,7 +197,7 @@ export default function Navbar() {
             {/* Currency Dropdown */}
             <div className="relative">
               <button
-                onClick={handleCurrencyToggle}
+                onClick={() => setCurrencyDropdownOpen(!currencyDropdownOpen)}
                 className="px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border border-navy-deep/10 dark:border-white/10 flex items-center gap-2 liquid-glass-light dark:liquid-glass-dark hover:bg-gold-metallic/5 transition-all whitespace-nowrap"
               >
                 <Coins className="w-3.5 h-3.5 text-gold-polished dark:text-gold-metallic shrink-0" />
@@ -130,7 +210,7 @@ export default function Navbar() {
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 10 }}
-                    className="absolute right-0 mt-2 w-48 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white dark:bg-canvas-dark shadow-2xl p-1 overflow-hidden"
+                    className="absolute right-0 mt-2 w-48 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white dark:bg-canvas-dark shadow-2xl p-1 overflow-hidden z-50"
                   >
                     {stack?.currencies?.map((curr) => (
                       <button
@@ -163,7 +243,7 @@ export default function Navbar() {
             <button
               onClick={handleOpenCart}
               aria-label="Open shopping cart"
-              className="relative p-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-slate-blue dark:text-platinum hover:text-gold-polished dark:hover:text-gold-metallic transition-all bg-transparent cursor-pointer"
+              className="relative p-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-slate-blue dark:text-platinum hover:text-gold-polished dark:hover:text-gold-metallic transition-all cursor-pointer"
             >
               <ShoppingBasket className="w-4 h-4" />
               {totalCartQuantity > 0 && (
@@ -173,12 +253,92 @@ export default function Navbar() {
               )}
             </button>
 
+            {/* Customer Notification Popover */}
+            {session && (
+              <div className="relative" ref={notifRef}>
+                <button
+                  onClick={() => setNotificationsOpen(!notificationsOpen)}
+                  aria-label="View notifications"
+                  className="relative p-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-slate-blue dark:text-platinum hover:text-gold-polished dark:hover:text-gold-metallic transition-all cursor-pointer"
+                >
+                  <Bell className="w-4 h-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center shadow-md animate-pulse">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                </button>
+
+                <AnimatePresence>
+                  {notificationsOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 10 }}
+                      className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-navy-deep/10 dark:border-white/10 bg-white dark:bg-canvas-dark shadow-2xl p-3 z-50"
+                    >
+                      <div className="flex items-center justify-between pb-2.5 mb-2 border-b border-navy-deep/5 dark:border-white/5">
+                        <span className="text-xs font-bold uppercase tracking-wider">
+                          Notifications ({unreadCount} unread)
+                        </span>
+                        {unreadCount > 0 && (
+                          <button
+                            onClick={handleMarkAllAsRead}
+                            className="text-[10px] font-bold text-gold-polished dark:text-gold-metallic hover:underline flex items-center gap-1 cursor-pointer"
+                          >
+                            <CheckCheck className="w-3 h-3" /> Mark all read
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+                        {notifications.length === 0 ? (
+                          <p className="text-xs text-slate-400 py-6 text-center">
+                            No notifications yet.
+                          </p>
+                        ) : (
+                          notifications.map((n) => (
+                            <div
+                              key={n.id}
+                              onClick={() => handleMarkAsRead(n.id, n.orderId)}
+                              className={`p-3 rounded-xl border transition-all cursor-pointer text-left ${
+                                !n.read
+                                  ? 'bg-gold-polished/5 border-gold-polished/20 font-semibold'
+                                  : 'border-navy-deep/5 dark:border-white/5 opacity-70 hover:opacity-100'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <h4 className="text-xs text-navy-deep dark:text-alabaster">
+                                  {n.title}
+                                </h4>
+                                {!n.read && (
+                                  <span className="w-2 h-2 rounded-full bg-gold-polished shrink-0 mt-1" />
+                                )}
+                              </div>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
+                                {n.message}
+                              </p>
+                              {n.orderId && (
+                                <span className="inline-flex items-center gap-1 text-[10px] text-gold-polished mt-1.5 font-bold">
+                                  View Order <ExternalLink className="w-2.5 h-2.5" />
+                                </span>
+                              )}
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
+
             {/* Profile / Sign In */}
             {session ? (
               <div className="relative">
                 <button
                   onClick={() => setProfileOpen(!profileOpen)}
-                  className="flex items-center gap-2 px-3 py-2 rounded-xl border border-navy-deep/10 dark:border-white/10 hover:bg-gold-metallic/5 transition-all"
+                  className="flex items-center gap-2 px-3 py-2 rounded-xl border border-navy-deep/10 dark:border-white/10 hover:bg-gold-metallic/5 transition-all cursor-pointer"
                 >
                   <div className="w-7 h-7 rounded-full bg-gold-polished/20 dark:bg-gold-metallic/20 flex items-center justify-center text-xs font-bold text-gold-polished dark:text-gold-metallic">
                     {initials}
@@ -192,7 +352,7 @@ export default function Navbar() {
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 10 }}
-                      className="absolute right-0 mt-2 w-44 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white dark:bg-canvas-dark shadow-2xl p-1"
+                      className="absolute right-0 mt-2 w-44 rounded-xl border border-navy-deep/10 dark:border-white/10 bg-white dark:bg-canvas-dark shadow-2xl p-1 z-50"
                     >
                       <Link
                         href="/profile"
@@ -207,7 +367,7 @@ export default function Navbar() {
                           setProfileOpen(false);
                           signOut({ callbackUrl: "/" });
                         }}
-                        className="flex items-center gap-2 w-full text-left px-4 py-2.5 rounded-lg text-xs font-semibold uppercase tracking-wide hover:bg-red-50 dark:hover:bg-red-900/20 text-red-600 dark:text-red-400 transition-colors"
+                        className="flex items-center gap-2 w-full text-left px-4 py-2.5 rounded-lg text-xs font-semibold uppercase tracking-wide hover:bg-red-50 dark:hover:bg-red-900/20 text-red-600 dark:text-red-400 transition-colors cursor-pointer"
                       >
                         <LogOut className="w-4 h-4" />
                         Sign Out
@@ -243,7 +403,7 @@ export default function Navbar() {
             </button>
 
             <button
-              onClick={handleMobileMenuToggle}
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               aria-label="Toggle menu"
               className="p-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-slate-blue dark:text-platinum"
             >
@@ -251,111 +411,9 @@ export default function Navbar() {
             </button>
           </div>
         </div>
-
-        {/* Mobile Menu */}
-        <AnimatePresence>
-          {mobileMenuOpen && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              className="md:hidden bg-white dark:bg-canvas-dark border-t border-navy-deep/10 dark:border-white/5 px-4 py-4 space-y-3 overflow-y-auto max-h-[calc(100dvh-5rem)]"
-            >
-              <Link
-                href="/service"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block text-sm font-semibold text-slate-blue dark:text-platinum py-1"
-              >
-                Services Catalog
-              </Link>
-              <Link
-                href="/orders"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block text-sm font-semibold text-slate-blue dark:text-platinum py-1"
-              >
-                Orders
-              </Link>
-
-              {/* Currency in mobile */}
-              <div className="border-t border-navy-deep/10 dark:border-white/5 pt-2">
-                <p className="text-xs font-bold uppercase tracking-wider text-navy-deep/40 dark:text-white/40 mb-1">
-                  Currency
-                </p>
-                {stack?.currencies?.length ? (
-                  <div className="flex flex-wrap gap-2">
-                    {stack.currencies.map((curr) => (
-                      <button
-                        key={curr.id}
-                        onClick={() => {
-                          handleCurrencyChange(curr);
-                          setMobileMenuOpen(false);
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
-                          currency?.id === curr.id
-                            ? "bg-gold-polished dark:bg-gold-metallic text-white dark:text-canvas-dark border-transparent"
-                            : "text-slate-blue dark:text-platinum border-navy-deep/10 dark:border-white/10"
-                        }`}
-                      >
-                        {curr.code}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-slate-400">
-                    {stackLoading ? "Loading currencies..." : "Open cart or tap again to load"}
-                  </p>
-                )}
-              </div>
-
-              {/* Theme toggle */}
-              <button
-                onClick={() => {
-                  setTheme(theme === "dark" ? "light" : "dark");
-                  setMobileMenuOpen(false);
-                }}
-                className="flex items-center gap-2 w-full text-sm font-semibold text-slate-blue dark:text-platinum py-1"
-              >
-                {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-                {theme === "dark" ? "Light Mode" : "Dark Mode"}
-              </button>
-
-              {/* Profile / Sign In for mobile */}
-              <div className="border-t border-navy-deep/10 dark:border-white/5 pt-2">
-                {session ? (
-                  <>
-                    <Link
-                      href="/profile"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="block text-sm font-semibold text-slate-blue dark:text-platinum py-1"
-                    >
-                      Profile
-                    </Link>
-                    <button
-                      onClick={() => {
-                        signOut({ callbackUrl: "/" });
-                        setMobileMenuOpen(false);
-                      }}
-                      className="block w-full text-left text-sm font-semibold text-red-600 dark:text-red-400 py-1"
-                    >
-                      Sign Out
-                    </button>
-                  </>
-                ) : (
-                  <Link
-                    href="/login"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="block text-sm font-semibold text-slate-blue dark:text-platinum py-1"
-                  >
-                    Sign In
-                  </Link>
-                )}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
       </nav>
 
-      {/* Cart Side-out Drawer */}
+      {/* Cart Drawer */}
       <CartDrawer isOpen={cartDrawerOpen} onClose={() => setCartDrawerOpen(false)} />
     </>
   );

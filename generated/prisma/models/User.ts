@@ -232,6 +232,7 @@ export type UserWhereInput = {
   notifications?: Prisma.NotificationListRelationFilter
   addressBook?: Prisma.CustomerAddressListRelationFilter
   workplaces?: Prisma.CompanyAddressListRelationFilter
+  companyNotificationReads?: Prisma.CompanyNotificationReadListRelationFilter
 }
 
 export type UserOrderByWithRelationInput = {
@@ -252,6 +253,7 @@ export type UserOrderByWithRelationInput = {
   notifications?: Prisma.NotificationOrderByRelationAggregateInput
   addressBook?: Prisma.CustomerAddressOrderByRelationAggregateInput
   workplaces?: Prisma.CompanyAddressOrderByRelationAggregateInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadOrderByRelationAggregateInput
 }
 
 export type UserWhereUniqueInput = Prisma.AtLeast<{
@@ -275,6 +277,7 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   notifications?: Prisma.NotificationListRelationFilter
   addressBook?: Prisma.CustomerAddressListRelationFilter
   workplaces?: Prisma.CompanyAddressListRelationFilter
+  companyNotificationReads?: Prisma.CompanyNotificationReadListRelationFilter
 }, "id" | "email">
 
 export type UserOrderByWithAggregationInput = {
@@ -329,6 +332,7 @@ export type UserCreateInput = {
   notifications?: Prisma.NotificationCreateNestedManyWithoutUserInput
   addressBook?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
   workplaces?: Prisma.CompanyAddressCreateNestedManyWithoutWorkersInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateInput = {
@@ -349,6 +353,7 @@ export type UserUncheckedCreateInput = {
   notifications?: Prisma.NotificationUncheckedCreateNestedManyWithoutUserInput
   addressBook?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
   workplaces?: Prisma.CompanyAddressUncheckedCreateNestedManyWithoutWorkersInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserUpdateInput = {
@@ -369,6 +374,7 @@ export type UserUpdateInput = {
   notifications?: Prisma.NotificationUpdateManyWithoutUserNestedInput
   addressBook?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
   workplaces?: Prisma.CompanyAddressUpdateManyWithoutWorkersNestedInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateInput = {
@@ -389,6 +395,7 @@ export type UserUncheckedUpdateInput = {
   notifications?: Prisma.NotificationUncheckedUpdateManyWithoutUserNestedInput
   addressBook?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
   workplaces?: Prisma.CompanyAddressUncheckedUpdateManyWithoutWorkersNestedInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateManyInput = {
@@ -633,6 +640,20 @@ export type UserUpdateOneRequiredWithoutNotificationsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutNotificationsInput, Prisma.UserUpdateWithoutNotificationsInput>, Prisma.UserUncheckedUpdateWithoutNotificationsInput>
 }
 
+export type UserCreateNestedOneWithoutCompanyNotificationReadsInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutCompanyNotificationReadsInput, Prisma.UserUncheckedCreateWithoutCompanyNotificationReadsInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutCompanyNotificationReadsInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneRequiredWithoutCompanyNotificationReadsNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutCompanyNotificationReadsInput, Prisma.UserUncheckedCreateWithoutCompanyNotificationReadsInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutCompanyNotificationReadsInput
+  upsert?: Prisma.UserUpsertWithoutCompanyNotificationReadsInput
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutCompanyNotificationReadsInput, Prisma.UserUpdateWithoutCompanyNotificationReadsInput>, Prisma.UserUncheckedUpdateWithoutCompanyNotificationReadsInput>
+}
+
 export type UserCreateWithoutAccountsInput = {
   id?: string
   name?: string | null
@@ -650,6 +671,7 @@ export type UserCreateWithoutAccountsInput = {
   notifications?: Prisma.NotificationCreateNestedManyWithoutUserInput
   addressBook?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
   workplaces?: Prisma.CompanyAddressCreateNestedManyWithoutWorkersInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutAccountsInput = {
@@ -669,6 +691,7 @@ export type UserUncheckedCreateWithoutAccountsInput = {
   notifications?: Prisma.NotificationUncheckedCreateNestedManyWithoutUserInput
   addressBook?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
   workplaces?: Prisma.CompanyAddressUncheckedCreateNestedManyWithoutWorkersInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutAccountsInput = {
@@ -704,6 +727,7 @@ export type UserUpdateWithoutAccountsInput = {
   notifications?: Prisma.NotificationUpdateManyWithoutUserNestedInput
   addressBook?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
   workplaces?: Prisma.CompanyAddressUpdateManyWithoutWorkersNestedInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutAccountsInput = {
@@ -723,6 +747,7 @@ export type UserUncheckedUpdateWithoutAccountsInput = {
   notifications?: Prisma.NotificationUncheckedUpdateManyWithoutUserNestedInput
   addressBook?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
   workplaces?: Prisma.CompanyAddressUncheckedUpdateManyWithoutWorkersNestedInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutSessionsInput = {
@@ -742,6 +767,7 @@ export type UserCreateWithoutSessionsInput = {
   notifications?: Prisma.NotificationCreateNestedManyWithoutUserInput
   addressBook?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
   workplaces?: Prisma.CompanyAddressCreateNestedManyWithoutWorkersInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutSessionsInput = {
@@ -761,6 +787,7 @@ export type UserUncheckedCreateWithoutSessionsInput = {
   notifications?: Prisma.NotificationUncheckedCreateNestedManyWithoutUserInput
   addressBook?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
   workplaces?: Prisma.CompanyAddressUncheckedCreateNestedManyWithoutWorkersInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutSessionsInput = {
@@ -796,6 +823,7 @@ export type UserUpdateWithoutSessionsInput = {
   notifications?: Prisma.NotificationUpdateManyWithoutUserNestedInput
   addressBook?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
   workplaces?: Prisma.CompanyAddressUpdateManyWithoutWorkersNestedInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutSessionsInput = {
@@ -815,6 +843,7 @@ export type UserUncheckedUpdateWithoutSessionsInput = {
   notifications?: Prisma.NotificationUncheckedUpdateManyWithoutUserNestedInput
   addressBook?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
   workplaces?: Prisma.CompanyAddressUncheckedUpdateManyWithoutWorkersNestedInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutWorkplacesInput = {
@@ -834,6 +863,7 @@ export type UserCreateWithoutWorkplacesInput = {
   orders?: Prisma.OrderCreateNestedManyWithoutUserInput
   notifications?: Prisma.NotificationCreateNestedManyWithoutUserInput
   addressBook?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutWorkplacesInput = {
@@ -853,6 +883,7 @@ export type UserUncheckedCreateWithoutWorkplacesInput = {
   orders?: Prisma.OrderUncheckedCreateNestedManyWithoutUserInput
   notifications?: Prisma.NotificationUncheckedCreateNestedManyWithoutUserInput
   addressBook?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutWorkplacesInput = {
@@ -910,6 +941,7 @@ export type UserCreateWithoutAddressBookInput = {
   orders?: Prisma.OrderCreateNestedManyWithoutUserInput
   notifications?: Prisma.NotificationCreateNestedManyWithoutUserInput
   workplaces?: Prisma.CompanyAddressCreateNestedManyWithoutWorkersInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutAddressBookInput = {
@@ -929,6 +961,7 @@ export type UserUncheckedCreateWithoutAddressBookInput = {
   orders?: Prisma.OrderUncheckedCreateNestedManyWithoutUserInput
   notifications?: Prisma.NotificationUncheckedCreateNestedManyWithoutUserInput
   workplaces?: Prisma.CompanyAddressUncheckedCreateNestedManyWithoutWorkersInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutAddressBookInput = {
@@ -964,6 +997,7 @@ export type UserUpdateWithoutAddressBookInput = {
   orders?: Prisma.OrderUpdateManyWithoutUserNestedInput
   notifications?: Prisma.NotificationUpdateManyWithoutUserNestedInput
   workplaces?: Prisma.CompanyAddressUpdateManyWithoutWorkersNestedInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutAddressBookInput = {
@@ -983,6 +1017,7 @@ export type UserUncheckedUpdateWithoutAddressBookInput = {
   orders?: Prisma.OrderUncheckedUpdateManyWithoutUserNestedInput
   notifications?: Prisma.NotificationUncheckedUpdateManyWithoutUserNestedInput
   workplaces?: Prisma.CompanyAddressUncheckedUpdateManyWithoutWorkersNestedInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutOrdersInput = {
@@ -1002,6 +1037,7 @@ export type UserCreateWithoutOrdersInput = {
   notifications?: Prisma.NotificationCreateNestedManyWithoutUserInput
   addressBook?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
   workplaces?: Prisma.CompanyAddressCreateNestedManyWithoutWorkersInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutOrdersInput = {
@@ -1021,6 +1057,7 @@ export type UserUncheckedCreateWithoutOrdersInput = {
   notifications?: Prisma.NotificationUncheckedCreateNestedManyWithoutUserInput
   addressBook?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
   workplaces?: Prisma.CompanyAddressUncheckedCreateNestedManyWithoutWorkersInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutOrdersInput = {
@@ -1056,6 +1093,7 @@ export type UserUpdateWithoutOrdersInput = {
   notifications?: Prisma.NotificationUpdateManyWithoutUserNestedInput
   addressBook?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
   workplaces?: Prisma.CompanyAddressUpdateManyWithoutWorkersNestedInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutOrdersInput = {
@@ -1075,6 +1113,7 @@ export type UserUncheckedUpdateWithoutOrdersInput = {
   notifications?: Prisma.NotificationUncheckedUpdateManyWithoutUserNestedInput
   addressBook?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
   workplaces?: Prisma.CompanyAddressUncheckedUpdateManyWithoutWorkersNestedInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutNotificationsInput = {
@@ -1094,6 +1133,7 @@ export type UserCreateWithoutNotificationsInput = {
   orders?: Prisma.OrderCreateNestedManyWithoutUserInput
   addressBook?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
   workplaces?: Prisma.CompanyAddressCreateNestedManyWithoutWorkersInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutNotificationsInput = {
@@ -1113,6 +1153,7 @@ export type UserUncheckedCreateWithoutNotificationsInput = {
   orders?: Prisma.OrderUncheckedCreateNestedManyWithoutUserInput
   addressBook?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
   workplaces?: Prisma.CompanyAddressUncheckedCreateNestedManyWithoutWorkersInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutNotificationsInput = {
@@ -1148,6 +1189,7 @@ export type UserUpdateWithoutNotificationsInput = {
   orders?: Prisma.OrderUpdateManyWithoutUserNestedInput
   addressBook?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
   workplaces?: Prisma.CompanyAddressUpdateManyWithoutWorkersNestedInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutNotificationsInput = {
@@ -1165,6 +1207,103 @@ export type UserUncheckedUpdateWithoutNotificationsInput = {
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   orders?: Prisma.OrderUncheckedUpdateManyWithoutUserNestedInput
+  addressBook?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
+  workplaces?: Prisma.CompanyAddressUncheckedUpdateManyWithoutWorkersNestedInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUncheckedUpdateManyWithoutUserNestedInput
+}
+
+export type UserCreateWithoutCompanyNotificationReadsInput = {
+  id?: string
+  name?: string | null
+  email: string
+  emailVerified?: Date | string | null
+  password?: string | null
+  image?: string | null
+  role?: string
+  adminApproved?: boolean
+  scopes?: Prisma.UserCreatescopesInput | string[]
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
+  orders?: Prisma.OrderCreateNestedManyWithoutUserInput
+  notifications?: Prisma.NotificationCreateNestedManyWithoutUserInput
+  addressBook?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
+  workplaces?: Prisma.CompanyAddressCreateNestedManyWithoutWorkersInput
+}
+
+export type UserUncheckedCreateWithoutCompanyNotificationReadsInput = {
+  id?: string
+  name?: string | null
+  email: string
+  emailVerified?: Date | string | null
+  password?: string | null
+  image?: string | null
+  role?: string
+  adminApproved?: boolean
+  scopes?: Prisma.UserCreatescopesInput | string[]
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
+  orders?: Prisma.OrderUncheckedCreateNestedManyWithoutUserInput
+  notifications?: Prisma.NotificationUncheckedCreateNestedManyWithoutUserInput
+  addressBook?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
+  workplaces?: Prisma.CompanyAddressUncheckedCreateNestedManyWithoutWorkersInput
+}
+
+export type UserCreateOrConnectWithoutCompanyNotificationReadsInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutCompanyNotificationReadsInput, Prisma.UserUncheckedCreateWithoutCompanyNotificationReadsInput>
+}
+
+export type UserUpsertWithoutCompanyNotificationReadsInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutCompanyNotificationReadsInput, Prisma.UserUncheckedUpdateWithoutCompanyNotificationReadsInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutCompanyNotificationReadsInput, Prisma.UserUncheckedCreateWithoutCompanyNotificationReadsInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutCompanyNotificationReadsInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutCompanyNotificationReadsInput, Prisma.UserUncheckedUpdateWithoutCompanyNotificationReadsInput>
+}
+
+export type UserUpdateWithoutCompanyNotificationReadsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  emailVerified?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  password?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  role?: Prisma.StringFieldUpdateOperationsInput | string
+  adminApproved?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  scopes?: Prisma.UserUpdatescopesInput | string[]
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
+  orders?: Prisma.OrderUpdateManyWithoutUserNestedInput
+  notifications?: Prisma.NotificationUpdateManyWithoutUserNestedInput
+  addressBook?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
+  workplaces?: Prisma.CompanyAddressUpdateManyWithoutWorkersNestedInput
+}
+
+export type UserUncheckedUpdateWithoutCompanyNotificationReadsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  emailVerified?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  password?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  role?: Prisma.StringFieldUpdateOperationsInput | string
+  adminApproved?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  scopes?: Prisma.UserUpdatescopesInput | string[]
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
+  orders?: Prisma.OrderUncheckedUpdateManyWithoutUserNestedInput
+  notifications?: Prisma.NotificationUncheckedUpdateManyWithoutUserNestedInput
   addressBook?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
   workplaces?: Prisma.CompanyAddressUncheckedUpdateManyWithoutWorkersNestedInput
 }
@@ -1186,6 +1325,7 @@ export type UserUpdateWithoutWorkplacesInput = {
   orders?: Prisma.OrderUpdateManyWithoutUserNestedInput
   notifications?: Prisma.NotificationUpdateManyWithoutUserNestedInput
   addressBook?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutWorkplacesInput = {
@@ -1205,6 +1345,7 @@ export type UserUncheckedUpdateWithoutWorkplacesInput = {
   orders?: Prisma.OrderUncheckedUpdateManyWithoutUserNestedInput
   notifications?: Prisma.NotificationUncheckedUpdateManyWithoutUserNestedInput
   addressBook?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
+  companyNotificationReads?: Prisma.CompanyNotificationReadUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateManyWithoutWorkplacesInput = {
@@ -1233,6 +1374,7 @@ export type UserCountOutputType = {
   notifications: number
   addressBook: number
   workplaces: number
+  companyNotificationReads: number
 }
 
 export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1242,6 +1384,7 @@ export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.I
   notifications?: boolean | UserCountOutputTypeCountNotificationsArgs
   addressBook?: boolean | UserCountOutputTypeCountAddressBookArgs
   workplaces?: boolean | UserCountOutputTypeCountWorkplacesArgs
+  companyNotificationReads?: boolean | UserCountOutputTypeCountCompanyNotificationReadsArgs
 }
 
 /**
@@ -1296,6 +1439,13 @@ export type UserCountOutputTypeCountWorkplacesArgs<ExtArgs extends runtime.Types
   where?: Prisma.CompanyAddressWhereInput
 }
 
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountCompanyNotificationReadsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.CompanyNotificationReadWhereInput
+}
+
 
 export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -1315,6 +1465,7 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   notifications?: boolean | Prisma.User$notificationsArgs<ExtArgs>
   addressBook?: boolean | Prisma.User$addressBookArgs<ExtArgs>
   workplaces?: boolean | Prisma.User$workplacesArgs<ExtArgs>
+  companyNotificationReads?: boolean | Prisma.User$companyNotificationReadsArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["user"]>
 
@@ -1368,6 +1519,7 @@ export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
   notifications?: boolean | Prisma.User$notificationsArgs<ExtArgs>
   addressBook?: boolean | Prisma.User$addressBookArgs<ExtArgs>
   workplaces?: boolean | Prisma.User$workplacesArgs<ExtArgs>
+  companyNotificationReads?: boolean | Prisma.User$companyNotificationReadsArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type UserIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -1382,6 +1534,7 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     notifications: Prisma.$NotificationPayload<ExtArgs>[]
     addressBook: Prisma.$CustomerAddressPayload<ExtArgs>[]
     workplaces: Prisma.$CompanyAddressPayload<ExtArgs>[]
+    companyNotificationReads: Prisma.$CompanyNotificationReadPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1795,6 +1948,7 @@ export interface Prisma__UserClient<T, Null = never, ExtArgs extends runtime.Typ
   notifications<T extends Prisma.User$notificationsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$notificationsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$NotificationPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   addressBook<T extends Prisma.User$addressBookArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$addressBookArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$CustomerAddressPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   workplaces<T extends Prisma.User$workplacesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$workplacesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$CompanyAddressPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  companyNotificationReads<T extends Prisma.User$companyNotificationReadsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$companyNotificationReadsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$CompanyNotificationReadPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2369,6 +2523,30 @@ export type User$workplacesArgs<ExtArgs extends runtime.Types.Extensions.Interna
   take?: number
   skip?: number
   distinct?: Prisma.CompanyAddressScalarFieldEnum | Prisma.CompanyAddressScalarFieldEnum[]
+}
+
+/**
+ * User.companyNotificationReads
+ */
+export type User$companyNotificationReadsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the CompanyNotificationRead
+   */
+  select?: Prisma.CompanyNotificationReadSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the CompanyNotificationRead
+   */
+  omit?: Prisma.CompanyNotificationReadOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.CompanyNotificationReadInclude<ExtArgs> | null
+  where?: Prisma.CompanyNotificationReadWhereInput
+  orderBy?: Prisma.CompanyNotificationReadOrderByWithRelationInput | Prisma.CompanyNotificationReadOrderByWithRelationInput[]
+  cursor?: Prisma.CompanyNotificationReadWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.CompanyNotificationReadScalarFieldEnum | Prisma.CompanyNotificationReadScalarFieldEnum[]
 }
 
 /**

@@ -408,6 +408,7 @@ export const ModelName = {
   CustomerOrderSequence: 'CustomerOrderSequence',
   OrderNumberCounter: 'OrderNumberCounter',
   CompanyNotification: 'CompanyNotification',
+  CompanyNotificationRead: 'CompanyNotificationRead',
   Expense: 'Expense'
 } as const
 
@@ -424,7 +425,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "account" | "session" | "verificationToken" | "passwordResetToken" | "cloth" | "variant" | "clothPartialService" | "variantPartialService" | "currency" | "discountRule" | "processingRule" | "deliverySetup1" | "deliverySetup2" | "companyAddress" | "customerAddress" | "order" | "deliveryGroup" | "subOrder" | "notification" | "adminLog" | "customerOrderSequence" | "orderNumberCounter" | "companyNotification" | "expense"
+    modelProps: "user" | "account" | "session" | "verificationToken" | "passwordResetToken" | "cloth" | "variant" | "clothPartialService" | "variantPartialService" | "currency" | "discountRule" | "processingRule" | "deliverySetup1" | "deliverySetup2" | "companyAddress" | "customerAddress" | "order" | "deliveryGroup" | "subOrder" | "notification" | "adminLog" | "customerOrderSequence" | "orderNumberCounter" | "companyNotification" | "companyNotificationRead" | "expense"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2204,6 +2205,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    CompanyNotificationRead: {
+      payload: Prisma.$CompanyNotificationReadPayload<ExtArgs>
+      fields: Prisma.CompanyNotificationReadFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.CompanyNotificationReadFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CompanyNotificationReadPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.CompanyNotificationReadFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CompanyNotificationReadPayload>
+        }
+        findFirst: {
+          args: Prisma.CompanyNotificationReadFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CompanyNotificationReadPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.CompanyNotificationReadFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CompanyNotificationReadPayload>
+        }
+        findMany: {
+          args: Prisma.CompanyNotificationReadFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CompanyNotificationReadPayload>[]
+        }
+        create: {
+          args: Prisma.CompanyNotificationReadCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CompanyNotificationReadPayload>
+        }
+        createMany: {
+          args: Prisma.CompanyNotificationReadCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.CompanyNotificationReadCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CompanyNotificationReadPayload>[]
+        }
+        delete: {
+          args: Prisma.CompanyNotificationReadDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CompanyNotificationReadPayload>
+        }
+        update: {
+          args: Prisma.CompanyNotificationReadUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CompanyNotificationReadPayload>
+        }
+        deleteMany: {
+          args: Prisma.CompanyNotificationReadDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.CompanyNotificationReadUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.CompanyNotificationReadUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CompanyNotificationReadPayload>[]
+        }
+        upsert: {
+          args: Prisma.CompanyNotificationReadUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CompanyNotificationReadPayload>
+        }
+        aggregate: {
+          args: Prisma.CompanyNotificationReadAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateCompanyNotificationRead>
+        }
+        groupBy: {
+          args: Prisma.CompanyNotificationReadGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.CompanyNotificationReadGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.CompanyNotificationReadCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.CompanyNotificationReadCountAggregateOutputType> | number
+        }
+      }
+    }
     Expense: {
       payload: Prisma.$ExpensePayload<ExtArgs>
       fields: Prisma.ExpenseFieldRefs
@@ -2630,6 +2705,16 @@ export const CompanyNotificationScalarFieldEnum = {
 export type CompanyNotificationScalarFieldEnum = (typeof CompanyNotificationScalarFieldEnum)[keyof typeof CompanyNotificationScalarFieldEnum]
 
 
+export const CompanyNotificationReadScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  companyNotificationId: 'companyNotificationId',
+  readAt: 'readAt'
+} as const
+
+export type CompanyNotificationReadScalarFieldEnum = (typeof CompanyNotificationReadScalarFieldEnum)[keyof typeof CompanyNotificationReadScalarFieldEnum]
+
+
 export const ExpenseScalarFieldEnum = {
   id: 'id',
   companyAddressId: 'companyAddressId',
@@ -2885,6 +2970,7 @@ export type GlobalOmitConfig = {
   customerOrderSequence?: Prisma.CustomerOrderSequenceOmit
   orderNumberCounter?: Prisma.OrderNumberCounterOmit
   companyNotification?: Prisma.CompanyNotificationOmit
+  companyNotificationRead?: Prisma.CompanyNotificationReadOmit
   expense?: Prisma.ExpenseOmit
 }
 

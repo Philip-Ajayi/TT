@@ -5,6 +5,7 @@ import CredentialsProvider from 'next-auth/providers/credentials';
 import { PrismaAdapter } from '@auth/prisma-adapter';
 import { compare } from 'bcryptjs';
 import { randomUUID } from 'crypto';
+import { cookies } from 'next/headers';
 
 import { authConfig, type ExtendedUser } from './auth.config';
 import { prisma } from './prisma';
@@ -20,13 +21,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       clientId: process.env.GOOGLE_CLIENT_ID!,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
       profile(profile) {
+        const email = profile.email.trim().toLowerCase();
+        const isSuperAdmin = SUPERADMIN_EMAILS.includes(email);
+
         return {
           id: profile.sub,
           name: profile.name,
-          email: profile.email,
+          email,
           image: profile.picture,
-          role: 'customer',
-          adminApproved: false,
+          role: isSuperAdmin ? 'superadmin' : 'customer',
+          adminApproved: isSuperAdmin,
         };
       },
     }),
@@ -66,7 +70,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           throw new Error('Invalid email or password.');
         }
 
-        const hasGmail = user.accounts.some(acc => acc.provider === 'google');
+        const hasGmail = user.accounts.some((acc) => acc.provider === 'google');
         if (!hasGmail && !user.emailVerified) {
           const token = randomUUID();
           await prisma.verificationToken.upsert({
@@ -78,10 +82,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           throw new Error('Your email is not verified. A verification link has been resent.');
         }
 
-        if (user.role === 'admin' && !user.adminApproved) {
-          throw new Error('Your account is awaiting admin approval.');
-        }
-
+        // Return user regardless of admin approval so middleware sends them to /admin/pending-approval
         return {
           id: user.id,
           name: user.name,
@@ -96,86 +97,76 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
   callbacks: {
     ...authConfig.callbacks,
-    async signIn({ user, account, request }: any) {
+    async signIn({ user, account }: any) {
       if (account?.provider === 'credentials') {
         return true;
       }
 
       if (account?.provider === 'google' && user.email) {
         const email = user.email.trim().toLowerCase();
+        if (!rateLimiter(`oauth:${email}`, 5, 60000)) {
+          return false;
+        }
+      }
+
+      // Allow OAuth creation to succeed in PrismaAdapter
+      return true;
+    },
+    async jwt({ token }: any) {
+      if (token.email) {
+        const email = token.email.trim().toLowerCase();
         const isSuperAdminEmail = SUPERADMIN_EMAILS.includes(email);
 
-        if (!rateLimiter(`oauth:${email}`, 5, 60000)) {
-          return false; 
-        }
+        // Check if user initiated login/signup from an admin portal
+        const cookieStore = await cookies();
+        const adminIntent = cookieStore.get('admin_intent')?.value === 'true';
+        const callbackUrl =
+          cookieStore.get('authjs.callback-url')?.value ||
+          cookieStore.get('__Secure-authjs.callback-url')?.value ||
+          cookieStore.get('next-auth.callback-url')?.value ||
+          cookieStore.get('__Secure-next-auth.callback-url')?.value ||
+          '';
+        const isAdminTarget = adminIntent || callbackUrl.includes('/admin');
 
-        const url = request?.url ? new URL(request.url) : null;
-        const targetRole = url?.searchParams.get('role') === 'admin' ? 'admin' : 'customer';
-
-        const existingUser = await prisma.user.findUnique({
+        let dbUser = await prisma.user.findUnique({
           where: { email },
-          include: { accounts: true },
         });
 
-        if (existingUser) {
-          const holdsGoogleAccount = existingUser.accounts.some(acc => acc.provider === 'google');
-          let updatedRole = existingUser.role;
-          let updatedApproval = existingUser.adminApproved;
-
-          if (!holdsGoogleAccount && existingUser.password) {
-            await prisma.user.update({
-              where: { id: existingUser.id },
-              data: { emailVerified: existingUser.emailVerified || new Date() },
-            });
-          }
+        if (dbUser) {
+          let updatedRole = dbUser.role;
+          let updatedApproval = dbUser.adminApproved;
 
           if (isSuperAdminEmail) {
             updatedRole = 'superadmin';
             updatedApproval = true;
-          } else if (targetRole === 'admin') {
-            if (existingUser.role === 'customer') {
-              updatedRole = 'admin';
-              updatedApproval = false; 
-            }
-          } 
+          } else if (isAdminTarget && dbUser.role === 'customer') {
+            // Converts both brand-new Google users and existing customer accounts to admin awaiting approval
+            updatedRole = 'admin';
+            updatedApproval = false;
+          }
 
-          if (updatedRole !== existingUser.role || updatedApproval !== existingUser.adminApproved) {
-            await prisma.user.update({
-              where: { id: existingUser.id },
+          if (updatedRole !== dbUser.role || updatedApproval !== dbUser.adminApproved) {
+            dbUser = await prisma.user.update({
+              where: { id: dbUser.id },
               data: { role: updatedRole, adminApproved: updatedApproval },
             });
           }
 
-          (user as ExtendedUser).role = updatedRole;
-          (user as ExtendedUser).adminApproved = updatedApproval;
-          (user as ExtendedUser).scopes = existingUser.scopes;
-
-          if (updatedRole === 'admin' && !updatedApproval) {
-            throw new Error('Your account is awaiting admin approval.');
-          }
-
-          return true;
-        } else {
-          let assignedRole = targetRole;
-          let assignedApproval = targetRole === 'admin' ? false : true; 
-
-          if (isSuperAdminEmail) {
-            assignedRole = 'superadmin';
-            assignedApproval = true;
-          }
-
-          (user as ExtendedUser).role = assignedRole;
-          (user as ExtendedUser).adminApproved = assignedApproval;
-          (user as ExtendedUser).emailVerified = new Date();
-          (user as ExtendedUser).scopes = [];
-
-          if (assignedRole === 'admin' && !assignedApproval) {
-            throw new Error('Your account is awaiting admin approval.');
-          }
+          token.role = dbUser.role;
+          token.adminApproved = dbUser.adminApproved;
+          token.scopes = dbUser.scopes;
         }
       }
-
-      return true;
+      return token;
+    },
+    async session({ session, token }: any) {
+      if (session.user && token) {
+        session.user.id = token.sub;
+        session.user.role = token.role;
+        session.user.adminApproved = token.adminApproved;
+        session.user.scopes = token.scopes;
+      }
+      return session;
     },
   },
 });

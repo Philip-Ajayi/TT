@@ -28,6 +28,7 @@ export default function Navbar() {
     { name: "Our Services", href: "/#services" },
     { name: "Why TT", href: "/#why-tt" },
     { name: "Coverage", href: "/#coverage" },
+    { name: "Contact Us", href: "/contact" }, // 👈 Added Contact Us
   ];
 
   const handleSwitchAccount = async () => {

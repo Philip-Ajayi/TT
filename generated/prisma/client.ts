@@ -162,6 +162,11 @@ export type OrderNumberCounter = Prisma.OrderNumberCounterModel
  */
 export type CompanyNotification = Prisma.CompanyNotificationModel
 /**
+ * Model CompanyNotificationRead
+ * 
+ */
+export type CompanyNotificationRead = Prisma.CompanyNotificationReadModel
+/**
  * Model Expense
  * 
  */

@@ -6,7 +6,6 @@ import { AdminScope } from '@/lib/scopes';
 
 const { auth } = NextAuth(authConfig);
 
-// Map admin subroutes to their required scope
 const ROUTE_SCOPES: Record<string, AdminScope> = {
   '/admin/orders': 'orders:read',
   '/admin/cloth': 'catalog:manage',
@@ -17,17 +16,17 @@ const ROUTE_SCOPES: Record<string, AdminScope> = {
   '/admin/expenditure': 'analytics:read',
 };
 
-// Routes that only superadmins may access
 const SUPERADMIN_ONLY_PREFIXES = [
   '/admin/address',
   '/admin/management',
 ];
 
-// Public auth pages that must never be blocked or cause redirect loops
+// Added '/admin/pending-approval' so it never triggers a redirect loop
 const ADMIN_AUTH_PREFIXES = [
   '/admin/login',
   '/admin/signup',
   '/admin/register',
+  '/admin/pending-approval',
 ];
 
 const redirectToUnauthorized = (
@@ -50,7 +49,6 @@ export default auth((req) => {
   const isAdminApproved: boolean = user?.adminApproved ?? false;
   const userScopes: string[] = user?.scopes || [];
 
-  // Always allow access to admin auth pages (prevents redirect loop & allows account switching)
   const isAdminAuthRoute = ADMIN_AUTH_PREFIXES.some(
     (prefix) => currentPath === prefix || currentPath.startsWith(`${prefix}/`)
   );
@@ -81,19 +79,19 @@ export default auth((req) => {
 
   // 2. Admin area protection
   if (isAdminRoute) {
-    // Customers cannot access admin routes
+    // Regular customer trying to access /admin -> Send to unauthorized
     if (userRole !== 'admin' && userRole !== 'superadmin') {
       return redirectToUnauthorized(nextUrl, currentPath, 'admin');
     }
 
-    // Superadmin has unrestricted access to all admin routes
+    // Superadmin has full access
     if (userRole === 'superadmin') {
       return NextResponse.next();
     }
 
-    // For regular admins: check approval first
+    // Regular admin but NOT approved -> Send to Pending Approval screen
     if (!isAdminApproved) {
-      return redirectToUnauthorized(nextUrl, currentPath, 'admin');
+      return NextResponse.redirect(new URL('/admin/pending-approval', nextUrl));
     }
 
     // Check superadmin-only routes
@@ -119,11 +117,6 @@ export default auth((req) => {
       }
     }
 
-    return NextResponse.next();
-  }
-
-  // 3. Customer protected routes (accessible to any authenticated role)
-  if (isCustomerProtectedRoute) {
     return NextResponse.next();
   }
 

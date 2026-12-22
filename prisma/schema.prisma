@@ -25,6 +25,7 @@ model User {
   notifications Notification[]
   addressBook   CustomerAddress[]
   workplaces    CompanyAddress[]  @relation("UserWorkplaces")
+  companyNotificationReads CompanyNotificationRead[]
   @@index([email])
   @@index([name])
 }
@@ -296,6 +297,20 @@ model CompanyNotification {
   createdAt        DateTime        @default(now())
   companyAddressId String?
   companyAddress   CompanyAddress? @relation(fields: [companyAddressId], references: [id], onDelete: SetNull)
+  reads            CompanyNotificationRead[]
+}
+
+// 👇 NEW MODEL: Tracks read status per individual employee
+model CompanyNotificationRead {
+  id                    String              @id @default(cuid())
+  userId                String
+  user                  User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyNotificationId String
+  companyNotification   CompanyNotification @relation(fields: [companyNotificationId], references: [id], onDelete: Cascade)
+  readAt                DateTime            @default(now())
+
+  @@unique([userId, companyNotificationId])
+  @@index([userId])
 }
 
 model Expense {
