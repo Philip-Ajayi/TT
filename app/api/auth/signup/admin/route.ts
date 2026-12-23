@@ -1,8 +1,8 @@
-//app/app/api/auth/signup/admin/route.ts
+// app/api/auth/signup/admin/route.ts
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { hash } from 'bcryptjs';
-import { sendVerificationEmail } from '@/lib/email';
+import { hash, compare } from 'bcryptjs';
+import { sendVerificationEmail, sendAdminApprovalRequestAlert } from '@/lib/email';
 import { signupSchema } from '@/lib/utils/validation';
 import { rateLimiter } from '@/lib/utils/rate-limit';
 import { SUPERADMIN_EMAILS } from '@/lib/constants';
@@ -17,15 +17,16 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const result = signupSchema.safeParse(body);
-        if (!result.success) {
-        // Changed result.error.errors to result.error.issues
-        return NextResponse.json({ error: 'Invalid input data', details: result.error.issues }, { status: 400 });
-        }
+    if (!result.success) {
+      return NextResponse.json(
+        { error: 'Invalid input data', details: result.error.issues },
+        { status: 400 }
+      );
+    }
 
     const email = result.data.email.trim().toLowerCase();
-    const { password } = result.data;
+    const { password, name } = result.data as { password: string; name?: string };
     const isSuperAdminEmail = SUPERADMIN_EMAILS.includes(email);
-    const hashedPassword = await hash(password, 10);
 
     const existingUser = await prisma.user.findUnique({
       where: { email },
@@ -33,103 +34,108 @@ export async function POST(request: Request) {
     });
 
     if (existingUser) {
-      // Rule Exception: Is superadmin email but role is not superadmin? Immediate update!
-      if (isSuperAdminEmail && existingUser.role !== 'superadmin') {
-        await prisma.user.update({
-          where: { id: existingUser.id },
-          data: { role: 'superadmin', adminApproved: true },
-        });
-        existingUser.role = 'superadmin';
+      // 1. Password verification safeguard
+      // If user has a password, verify it before mutating role/account state!
+      if (existingUser.password) {
+        const isPasswordValid = await compare(password, existingUser.password);
+        if (!isPasswordValid) {
+          return NextResponse.json(
+            { error: 'Account already exists. Invalid credentials supplied.' },
+            { status: 401 }
+          );
+        }
+      } else if (existingUser.accounts.length > 0) {
+        // OAuth-only account: Cannot attach password via unauthenticated signup
+        return NextResponse.json(
+          { error: 'This account was registered using OAuth (e.g., Google). Please sign in with OAuth or use Password Reset.' },
+          { status: 400 }
+        );
       }
 
-      const isOAuthOnly = existingUser.accounts.length > 0 && !existingUser.password;
-
-      // Rule: If email exists and role is customer, update to admin
-      if (existingUser.role === 'customer' && !isOAuthOnly) {
-        await prisma.user.update({
-          where: { id: existingUser.id },
-          data: { role: 'admin', adminApproved: isSuperAdminEmail },
-        });
-
-        if (!existingUser.emailVerified) {
-            const token = randomUUID();
-          await prisma.verificationToken.upsert({
-            where: { identifier_token: { identifier: email, token } },
-            update: { expires: new Date(Date.now() + 24 * 60 * 60 * 1000) },
-            create: { identifier: email, token, expires: new Date(Date.now() + 24 * 60 * 60 * 1000) },
-          });
-          await sendVerificationEmail(email, token);
-        }
-
-        if (!isSuperAdminEmail && !existingUser.adminApproved) {
-          return NextResponse.json({ message: 'Role updated to admin. Please contact or wait for admin approval.' }, { status: 200 });
-        }
-        return NextResponse.json({ message: 'Role updated to admin.' }, { status: 200 });
-      }
-
-      // Rule: Handle OAuth (Gmail) with no standard password configuration setup yet
-      if (isOAuthOnly) {
-        const token = crypto.randomUUID();
-        await prisma.$transaction([
-          prisma.user.update({
-            where: { id: existingUser.id },
-            data: { 
-              password: hashedPassword,
-              role: isSuperAdminEmail ? 'superadmin' : 'admin',
-              adminApproved: isSuperAdminEmail
-            },
-          }),
-          prisma.verificationToken.upsert({
-            where: { identifier_token: { identifier: email, token } },
-            update: { expires: new Date(Date.now() + 24 * 60 * 60 * 1000) },
-            create: { identifier: email, token, expires: new Date(Date.now() + 24 * 60 * 60 * 1000) },
-          }),
-        ]);
-
-        await sendVerificationEmail(email, token);
-
-        if (!isSuperAdminEmail) {
-          return NextResponse.json({ message: 'Account updated. Please check email to verify, then wait for admin approval.' }, { status: 200 });
-        }
-        return NextResponse.json({ message: 'Account updated successfully.' }, { status: 200 });
-      }
-
-      // Rule: If role is admin or superadmin already, process standard verification check or block
+      // 2. Existing admins/superadmins
       if (['admin', 'superadmin'].includes(existingUser.role)) {
         if (!existingUser.emailVerified) {
-          const token = crypto.randomUUID();
-          await prisma.verificationToken.upsert({
-            where: { identifier_token: { identifier: email, token } },
-            update: { expires: new Date(Date.now() + 24 * 60 * 60 * 1000) },
-            create: { identifier: email, token, expires: new Date(Date.now() + 24 * 60 * 60 * 1000) },
-          });
+          const token = randomUUID();
+          await prisma.$transaction([
+            prisma.verificationToken.deleteMany({ where: { identifier: email } }),
+            prisma.verificationToken.create({
+              data: {
+                identifier: email,
+                token,
+                expires: new Date(Date.now() + 24 * 60 * 60 * 1000),
+              },
+            }),
+          ]);
+
           await sendVerificationEmail(email, token);
           return NextResponse.json({ message: 'Already registered. Verification email resent.' }, { status: 200 });
         }
 
         if (!existingUser.adminApproved) {
-          return NextResponse.json({ error: 'Already registered. Please wait for admin approval.' }, { status: 400 });
+          return NextResponse.json(
+            { error: 'Your registration is already pending admin approval.' },
+            { status: 400 }
+          );
         }
 
-        return NextResponse.json({ error: 'Email is already registered.' }, { status: 400 });
+        return NextResponse.json({ error: 'Email is already registered as an administrator.' }, { status: 400 });
       }
+
+      // 3. Existing customer upgrading to admin
+      const token = randomUUID();
+      await prisma.$transaction([
+        prisma.user.update({
+          where: { id: existingUser.id },
+          data: {
+            role: isSuperAdminEmail ? 'superadmin' : 'admin',
+            adminApproved: isSuperAdminEmail,
+          },
+        }),
+        prisma.verificationToken.deleteMany({ where: { identifier: email } }),
+        prisma.verificationToken.create({
+          data: {
+            identifier: email,
+            token,
+            expires: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          },
+        }),
+      ]);
+
+      if (!existingUser.emailVerified) {
+        await sendVerificationEmail(email, token);
+      }
+
+      // Notify superadmins if manual approval is required
+      if (!isSuperAdminEmail) {
+        await notifySuperadmins(email, existingUser.name);
+      }
+
+      return NextResponse.json({
+        message: isSuperAdminEmail
+          ? 'Superadmin account activated.'
+          : 'Role update requested. Please await administrator approval.',
+      }, { status: 200 });
     }
 
-    // New User Creation flow for Admin Route
+    // 4. Brand new user registration
+    const hashedPassword = await hash(password, 10);
     const finalRole = isSuperAdminEmail ? 'superadmin' : 'admin';
     const finalApproval = isSuperAdminEmail;
+    const token = randomUUID();
 
-    const token = crypto.randomUUID();
     await prisma.$transaction(async (tx) => {
       await tx.user.create({
         data: {
           email,
+          name,
           password: hashedPassword,
           role: finalRole,
           adminApproved: finalApproval,
         },
       });
 
+      // Clear any prior dangling tokens for this email and insert new
+      await tx.verificationToken.deleteMany({ where: { identifier: email } });
       await tx.verificationToken.create({
         data: {
           identifier: email,
@@ -142,13 +148,42 @@ export async function POST(request: Request) {
     await sendVerificationEmail(email, token);
 
     if (!finalApproval) {
-      return NextResponse.json({ message: 'Admin registration requested. Please verify your email and wait for admin approval.' }, { status: 201 });
+      await notifySuperadmins(email, name);
     }
 
-    return NextResponse.json({ message: 'Superadmin account created and verified.' }, { status: 201 });
+    return NextResponse.json({
+      message: finalApproval
+        ? 'Superadmin account created.'
+        : 'Admin registration requested. Please verify your email and await approval.',
+    }, { status: 201 });
 
   } catch (error) {
     console.error('Admin signup error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+  }
+}
+
+/**
+ * Helper to alert existing Superadmins about an approval request
+ */
+async function notifySuperadmins(applicantEmail: string, applicantName?: string | null) {
+  try {
+    const superadmins = await prisma.user.findMany({
+      where: { role: 'superadmin' },
+      select: { email: true },
+    });
+
+    // Combine database superadmins and environment constant superadmins
+    const recipientEmails = Array.from(
+      new Set([...superadmins.map((sa) => sa.email), ...SUPERADMIN_EMAILS])
+    ).filter(Boolean);
+
+    await sendAdminApprovalRequestAlert({
+      applicantEmail,
+      applicantName,
+      recipientEmails,
+    });
+  } catch (err) {
+    console.error('Failed to notify superadmins of new registration:', err);
   }
 }

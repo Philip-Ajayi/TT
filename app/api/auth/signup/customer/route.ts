@@ -1,32 +1,35 @@
-//app/api/auth/signup/customer/route.ts
+// app/api/auth/signup/customer/route.ts
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hash } from 'bcryptjs';
 import { sendVerificationEmail } from '@/lib/email';
 import { signupSchema } from '@/lib/utils/validation';
 import { rateLimiter } from '@/lib/utils/rate-limit';
-import { SUPERADMIN_EMAILS } from '@/lib/constants';
 import { randomUUID } from 'crypto';
 
 export async function POST(request: Request) {
   try {
-    // 1. Get Client IP for Rate Limiting
+    // 1. Rate Limiting by IP
     const ip = request.headers.get('x-forwarded-for') || '127.0.0.1';
     if (!rateLimiter(ip, 5, 60000)) {
-      return NextResponse.json({ error: 'Too many requests. Please slow down.' }, { status: 429 });
+      return NextResponse.json(
+        { error: 'Too many requests. Please slow down.' },
+        { status: 429 }
+      );
     }
 
-    // 2. Parse and Validate Body
+    // 2. Parse & Validate Request Body
     const body = await request.json();
     const result = signupSchema.safeParse(body);
     if (!result.success) {
-    // Changed result.error.errors to result.error.issues
-    return NextResponse.json({ error: 'Invalid input data', details: result.error.issues }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Invalid input data', details: result.error.issues },
+        { status: 400 }
+      );
     }
 
     const email = result.data.email.trim().toLowerCase();
-    const { password } = result.data;
-    const isSuperAdminEmail = SUPERADMIN_EMAILS.includes(email);
+    const { password, name } = result.data as { password: string; name?: string };
 
     // 3. Check for existing user
     const existingUser = await prisma.user.findUnique({
@@ -34,89 +37,83 @@ export async function POST(request: Request) {
       include: { accounts: true },
     });
 
-    const hashedPassword = await hash(password, 10);
-
     if (existingUser) {
-      // Rule Exception: Is superadmin email but role is not superadmin? Immediate update!
-      if (isSuperAdminEmail && existingUser.role !== 'superadmin') {
-        await prisma.user.update({
-          where: { id: existingUser.id },
-          data: { role: 'superadmin', adminApproved: true },
-        });
-        existingUser.role = 'superadmin';
+      // Case A: User signed up via OAuth (Google) and has no password yet
+      if (existingUser.accounts.length > 0 && !existingUser.password) {
+        return NextResponse.json(
+          {
+            error:
+              'An account with this email was registered using Google/OAuth. Please sign in with OAuth or use "Forgot Password" to set a password.',
+          },
+          { status: 409 }
+        );
       }
 
-      // Check if signed up via OAuth (Google) but has NO password credentials setup yet
-      const isOAuthOnly = existingUser.accounts.length > 0 && !existingUser.password;
-
-      if (isOAuthOnly) {
-        // Create token for email verification
+      // Case B: Existing user whose email is not yet verified -> Resend verification
+      if (!existingUser.emailVerified) {
         const token = randomUUID();
         const expires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
         await prisma.$transaction([
-          prisma.user.update({
-            where: { id: existingUser.id },
-            data: { password: hashedPassword },
-          }),
-          prisma.verificationToken.upsert({
-            where: { identifier_token: { identifier: email, token } },
-            update: { expires },
-            create: { identifier: email, token, expires },
+          prisma.verificationToken.deleteMany({ where: { identifier: email } }),
+          prisma.verificationToken.create({
+            data: { identifier: email, token, expires },
           }),
         ]);
 
         await sendVerificationEmail(email, token);
-        return NextResponse.json({ message: 'Account updated with password. Please verify your email.' }, { status: 200 });
+
+        return NextResponse.json(
+          { message: 'Already registered. A new verification link has been sent to your email.' },
+          { status: 200 }
+        );
       }
 
-      // If password already exists and role is anything valid, say it's already registered
-      if (['admin', 'customer', 'superadmin'].includes(existingUser.role)) {
-        // Wait, if email verification is false, trigger verification instead
-        if (!existingUser.emailVerified) {
-          const token = crypto.randomUUID();
-          await prisma.verificationToken.upsert({
-            where: { identifier_token: { identifier: email, token } },
-            update: { expires: new Date(Date.now() + 24 * 60 * 60 * 1000) },
-            create: { identifier: email, token, expires: new Date(Date.now() + 24 * 60 * 60 * 1000) },
-          });
-          await sendVerificationEmail(email, token);
-          return NextResponse.json({ message: 'User already registered. Verification email resent.' }, { status: 200 });
-        }
-
-        return NextResponse.json({ error: 'Email is already registered.' }, { status: 400 });
-      }
+      // Case C: Fully verified existing account
+      return NextResponse.json(
+        { error: 'An account with this email address already exists.' },
+        { status: 409 }
+      );
     }
 
-    // 4. Create standard new Customer User
-    const finalRole = isSuperAdminEmail ? 'superadmin' : 'customer';
-    const finalApproval = isSuperAdminEmail;
+    // 4. Create New Customer
+    const hashedPassword = await hash(password, 10);
+    const token = randomUUID();
+    const expires = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-    const token = crypto.randomUUID();
     await prisma.$transaction(async (tx) => {
       await tx.user.create({
         data: {
           email,
+          name: name?.trim() || null,
           password: hashedPassword,
-          role: finalRole,
-          adminApproved: finalApproval,
+          role: 'customer',
+          adminApproved: true, // Customers do not require manual admin approval
         },
       });
 
+      // Clear any dangling verification tokens for this identifier and insert new
+      await tx.verificationToken.deleteMany({ where: { identifier: email } });
       await tx.verificationToken.create({
         data: {
           identifier: email,
           token,
-          expires: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          expires,
         },
       });
     });
 
     await sendVerificationEmail(email, token);
-    return NextResponse.json({ message: 'User created. Please check your email for verification.' }, { status: 201 });
 
+    return NextResponse.json(
+      { message: 'Account created successfully. Please check your email to verify your address.' },
+      { status: 201 }
+    );
   } catch (error) {
-    console.error('Signup error:', error);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    console.error('Customer signup error:', error);
+    return NextResponse.json(
+      { error: 'Internal Server Error' },
+      { status: 500 }
+    );
   }
 }
