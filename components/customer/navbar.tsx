@@ -17,7 +17,6 @@ import {
   ChevronDown,
   LogOut,
   Bell,
-  Check,
   CheckCheck,
   ExternalLink,
 } from "lucide-react";
@@ -83,7 +82,7 @@ export default function Navbar() {
   useEffect(() => {
     if (session?.user) {
       fetchNotifications();
-      const interval = setInterval(fetchNotifications, 30000); // Poll every 30s
+      const interval = setInterval(fetchNotifications, 30000);
       return () => clearInterval(interval);
     }
   }, [session]);
@@ -111,6 +110,7 @@ export default function Navbar() {
       setUnreadCount((c) => Math.max(0, c - 1));
       if (orderId) {
         setNotificationsOpen(false);
+        setMobileMenuOpen(false);
         router.push(`/orders/${orderId}`);
       }
     } catch (err) {
@@ -163,10 +163,10 @@ export default function Navbar() {
 
   return (
     <>
-      <nav className="fixed top-0 left-0 right-0 h-20 z-50 border-b border-navy-deep/10 dark:border-white/5 bg-white/70 dark:bg-canvas-dark/70 backdrop-blur-md transition-all duration-300">
+      <nav className="fixed top-0 left-0 right-0 h-20 z-50 border-b border-navy-deep/10 dark:border-white/5 bg-white/80 dark:bg-canvas-dark/80 backdrop-blur-md transition-all duration-300">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between">
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-2 group shrink-0">
+          <Link href="/" className="flex items-center gap-2 group shrink-0" onClick={() => setMobileMenuOpen(false)}>
             <div className="relative h-12 w-12">
               <Image
                 src="/Logo.png"
@@ -198,7 +198,7 @@ export default function Navbar() {
             <div className="relative">
               <button
                 onClick={() => setCurrencyDropdownOpen(!currencyDropdownOpen)}
-                className="px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border border-navy-deep/10 dark:border-white/10 flex items-center gap-2 liquid-glass-light dark:liquid-glass-dark hover:bg-gold-metallic/5 transition-all whitespace-nowrap"
+                className="px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border border-navy-deep/10 dark:border-white/10 flex items-center gap-2 hover:bg-gold-metallic/5 transition-all whitespace-nowrap"
               >
                 <Coins className="w-3.5 h-3.5 text-gold-polished dark:text-gold-metallic shrink-0" />
                 {currency ? currency.code : "Currency"}
@@ -389,6 +389,24 @@ export default function Navbar() {
 
           {/* Mobile Toggles */}
           <div className="flex md:hidden items-center gap-2.5">
+            {/* Mobile Notification Icon if Logged in */}
+            {session && (
+              <button
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setNotificationsOpen(!notificationsOpen);
+                }}
+                className="relative p-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-slate-blue dark:text-platinum"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
+            )}
+
             <button
               onClick={handleOpenCart}
               aria-label="Open shopping cart"
@@ -402,8 +420,12 @@ export default function Navbar() {
               )}
             </button>
 
+            {/* Hamburger Button */}
             <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              onClick={() => {
+                setNotificationsOpen(false);
+                setMobileMenuOpen(!mobileMenuOpen);
+              }}
               aria-label="Toggle menu"
               className="p-2.5 rounded-xl border border-navy-deep/10 dark:border-white/10 text-slate-blue dark:text-platinum"
             >
@@ -411,6 +433,126 @@ export default function Navbar() {
             </button>
           </div>
         </div>
+
+        {/* 👇 NEW: MOBILE DROPDOWN MENU */}
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.25 }}
+              className="md:hidden border-b border-navy-deep/10 dark:border-white/10 bg-white/95 dark:bg-canvas-dark/95 backdrop-blur-xl px-4 py-6 shadow-2xl overflow-hidden"
+            >
+              <div className="flex flex-col gap-4">
+                {/* User Info Header if Logged In */}
+                {session?.user && (
+                  <div className="flex items-center gap-3 pb-3 border-b border-navy-deep/5 dark:border-white/5">
+                    <div className="w-9 h-9 rounded-full bg-gold-polished/20 dark:bg-gold-metallic/20 flex items-center justify-center text-sm font-bold text-gold-polished dark:text-gold-metallic">
+                      {initials}
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-navy-deep dark:text-alabaster">
+                        {session.user.name || "Customer"}
+                      </p>
+                      <p className="text-xs text-slate-400 truncate max-w-[200px]">
+                        {session.user.email}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Navigation Links */}
+                <Link
+                  href="/service"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="text-base font-semibold text-navy-deep dark:text-alabaster hover:text-gold-polished py-1.5 transition-colors"
+                >
+                  Services Catalog
+                </Link>
+
+                <Link
+                  href="/orders"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="text-base font-semibold text-navy-deep dark:text-alabaster hover:text-gold-polished py-1.5 transition-colors"
+                >
+                  Orders
+                </Link>
+
+                {session ? (
+                  <Link
+                    href="/profile"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="text-base font-semibold text-navy-deep dark:text-alabaster hover:text-gold-polished py-1.5 transition-colors"
+                  >
+                    My Profile
+                  </Link>
+                ) : (
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="text-base font-semibold text-gold-polished py-1.5 transition-colors"
+                  >
+                    Sign In
+                  </Link>
+                )}
+
+                {/* Currency & Theme Row */}
+                <div className="pt-4 border-t border-navy-deep/5 dark:border-white/5 flex items-center justify-between">
+                  {/* Currency Picker */}
+                  <div className="flex items-center gap-2">
+                    <Coins className="w-4 h-4 text-gold-polished" />
+                    <select
+                      value={currency?.id || ""}
+                      onChange={(e) => {
+                        const selected = stack?.currencies?.find(
+                          (c) => c.id === e.target.value
+                        );
+                        if (selected) handleCurrencyChange(selected);
+                      }}
+                      className="bg-transparent border border-navy-deep/10 dark:border-white/10 rounded-lg px-2.5 py-1 text-xs font-bold uppercase text-navy-deep dark:text-alabaster focus:outline-none"
+                    >
+                      {stack?.currencies?.map((c) => (
+                        <option key={c.id} value={c.id} className="bg-white dark:bg-canvas-dark text-black dark:text-white">
+                          {c.code}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Dark Mode Toggle */}
+                  <button
+                    onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+                    className="p-2 rounded-xl border border-navy-deep/10 dark:border-white/10 flex items-center gap-2 text-xs font-semibold text-slate-blue dark:text-platinum"
+                  >
+                    {theme === "dark" ? (
+                      <>
+                        <Sun className="w-4 h-4 text-gold-polished" /> Light Mode
+                      </>
+                    ) : (
+                      <>
+                        <Moon className="w-4 h-4 text-slate-blue" /> Dark Mode
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Sign Out Option */}
+                {session && (
+                  <button
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      signOut({ callbackUrl: "/" });
+                    }}
+                    className="mt-2 w-full py-2.5 rounded-xl border border-red-200 dark:border-red-900/30 text-red-600 dark:text-red-400 font-semibold text-xs flex items-center justify-center gap-2"
+                  >
+                    <LogOut className="w-4 h-4" /> Sign Out
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </nav>
 
       {/* Cart Drawer */}
