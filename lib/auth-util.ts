@@ -1,12 +1,7 @@
 // lib/auth-util.ts
-// lib/auth-util.ts
-import { auth } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
-import { NextResponse } from 'next/server';
-import { AdminScope, hasRequiredScopes } from '@/lib/scopes';
-
 export interface ValidateAuthOptions {
   allowCustomer?: boolean;
+  allowUnapprovedAdmin?: boolean; // 👈 Add option if you want granular control
   requiredScopes?: AdminScope[];
   requireAll?: boolean;
   superadminOnly?: boolean;
@@ -22,6 +17,7 @@ export async function validateRouteAuth(
 
   const {
     allowCustomer = false,
+    allowUnapprovedAdmin = false,
     requiredScopes = [],
     requireAll = true,
     superadminOnly = false,
@@ -38,7 +34,6 @@ export async function validateRouteAuth(
     };
   }
 
-  // Always read fresh role, approval, scopes, and workplaces from DB
   const dbUser = await prisma.user.findUnique({
     where: { id: userId },
     select: {
@@ -70,6 +65,7 @@ export async function validateRouteAuth(
     workplaceIds: dbUser.workplaces.map((w) => w.id),
   };
 
+  // 1. Superadmin has access to everything
   if (user.role === 'superadmin') {
     return { error: null, session, user };
   }
@@ -82,6 +78,15 @@ export async function validateRouteAuth(
     };
   }
 
+  // 2. If it's a customer-facing or general user route:
+  // Allow normal customers, AND allow unapproved admins (treated as basic users)
+  if (allowCustomer) {
+    if (user.role === 'customer' || (user.role === 'admin' && !user.adminApproved) || allowUnapprovedAdmin) {
+      return { error: null, session, user };
+    }
+  }
+
+  // 3. Admin-only route checks:
   if (user.role === 'admin') {
     if (!user.adminApproved) {
       return {
@@ -102,10 +107,6 @@ export async function validateRouteAuth(
       };
     }
 
-    return { error: null, session, user };
-  }
-
-  if (allowCustomer && user.role === 'customer') {
     return { error: null, session, user };
   }
 
