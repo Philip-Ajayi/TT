@@ -1,4 +1,9 @@
 // lib/auth-util.ts
+import { auth } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+import { NextResponse } from 'next/server';
+import { AdminScope, hasRequiredScopes } from '@/lib/scopes';
+
 export interface ValidateAuthOptions {
   allowCustomer?: boolean;
   allowUnapprovedAdmin?: boolean; // 👈 Add option if you want granular control
